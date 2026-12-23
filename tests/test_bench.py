@@ -244,7 +244,6 @@ def test_cli_guide_and_flat_run(tmp_path, capsys):
         "guide.png",
         "depth.png",
         "chat-prompt.txt",
-        "run.json",
     }
     command = ["run", "--painters", "flat", "--corrections", "raw,align,project"]
     assert cli.main([*command, "--out", str(tmp_path / "r")]) == 0

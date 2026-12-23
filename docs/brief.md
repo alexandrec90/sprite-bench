@@ -36,7 +36,6 @@ ellipsoids, so each pixel looks its colour up at the same spot on the standing b
 | Hips, chest and head move in the walk and attack | With only the limbs swinging, the body looked stiff |
 | Gashes are drawn after SDXL's wounds | SDXL adds blood but hardly opens the body |
 | Death and gib have one angle | A corpse seen from one side is the genre's convention, and an eighth of the work |
-| The dashboard runs jobs one at a time, each as its own command | They share one graphics card, and a crash or a cancel then ends only that job |
 
 ## Out of scope for now
 

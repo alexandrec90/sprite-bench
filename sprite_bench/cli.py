@@ -1,4 +1,4 @@
-"""Command line: `sprite-bench guide | run | animate | check | dashboard`."""
+"""Command line: `sprite-bench guide | run | animate | check`."""
 
 import argparse
 import sys
@@ -8,12 +8,15 @@ from pathlib import Path
 from sprite_bench.animate import WOUNDS, Plan, run_animate
 from sprite_bench.bench import CORRECTIONS, Options, make_views, run_bench, write_guides
 from sprite_bench.comfy import Comfy, ComfyError, Settings, missing_files
-from sprite_bench.dashboard import serve
 from sprite_bench.gore import parse_color
-from sprite_bench.library import write_record
 from sprite_bench.motion import NAMES
-from sprite_bench.painters import DEFAULT_SUBJECT, PAINTERS, Brief
+from sprite_bench.painters import PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
+
+DEFAULT_SUBJECT = (
+    "demon creature with brown leathery hide, bone spikes on its shoulders, "
+    "red eyes, long claws and a ragged loincloth"
+)
 
 
 def _listing(known: dict, text: str) -> tuple[str, ...]:
@@ -69,11 +72,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sprite-bench", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="say whether ComfyUI and its models are in place")
-    board = commands.add_parser("dashboard", help="serve a page of every model, with a queue")
-    board.add_argument("--port", type=int, default=8020)
-    board.add_argument(
-        "--public-port", type=int, default=0, help="the gateway's port, kept awake while jobs run"
-    )
     guide = commands.add_parser("guide", help="write the guide sheet and a prompt for a chat model")
     run = commands.add_parser("run", help="paint, correct, finish and compare")
     animate = commands.add_parser("animate", help="paint once, export every animation")
@@ -122,14 +120,7 @@ def _brief(args: argparse.Namespace) -> Brief:
     )
 
 
-def _record(args: argparse.Namespace, folder: Path) -> None:
-    settings = {k: v for k, v in vars(args).items() if k not in ("command", "out")}
-    painting = {"checkpoint": Settings().checkpoint} if args.command != "guide" else {}
-    write_record(folder, {"kind": args.command, **settings, **painting})
-
-
 def _run(args: argparse.Namespace, folder: Path) -> int:
-    brief = _brief(args)
     options = Options(
         template=args.template,
         pose=args.pose,
@@ -138,8 +129,7 @@ def _run(args: argparse.Namespace, folder: Path) -> int:
         height=args.height,
         colors=args.colors,
     )
-    _record(args, folder)
-    results = run_bench(options, brief, folder, Comfy(Settings()))
+    results = run_bench(options, _brief(args), folder, Comfy(Settings()))
     for r in results:
         detail = r.note or f"mismatch {r.disagreement}, {r.seconds} s"
         print(f"{r.status:8}{r.painter:16}{r.correction:17}{detail}")
@@ -159,9 +149,7 @@ def _animate(args: argparse.Namespace, folder: Path) -> int:
         wound_strength=args.wound_strength,
         blood=parse_color(args.blood),
     )
-    brief = _brief(args)
-    _record(args, folder)
-    sprites = run_animate(plan, brief, folder, Comfy(Settings()))
+    sprites = run_animate(plan, _brief(args), folder, Comfy(Settings()))
     print(f"{len(sprites)} sprites; open {(folder / 'index.html').resolve()}")
     return 0
 
@@ -170,14 +158,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "check":
         return _check(Settings())
-    if args.command == "dashboard":
-        serve(Path.cwd(), args.port, args.public_port)
-        return 0
     folder = args.out or Path("runs") / time.strftime("%Y%m%d-%H%M%S")
     try:
         if args.command == "guide":
             write_guides(make_views(args.template, args.pose), args.subject, folder)
-            _record(args, folder)
             print(f"wrote {folder.resolve()}")
             return 0
         return _animate(args, folder) if args.command == "animate" else _run(args, folder)
