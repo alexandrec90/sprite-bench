@@ -30,6 +30,8 @@ htmlcov/
 logs/
 artifacts/
 reports/
+# Painted images and comparison pages: large, regenerated, and not for a public repo.
+runs/
 
 
 # OS / editor noise
