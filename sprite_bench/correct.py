@@ -1,4 +1,4 @@
-"""Pull painted frames back onto the guide: cut out, align, and share paint between views.
+"""Pull painted frames back onto the guide: align, and share paint between views.
 
 Frames are float RGBA arrays in 0..1, one per guide view and the same size as it.
 """
@@ -12,7 +12,6 @@ from scipy.signal import fftconvolve
 
 from sprite_bench.guides import View, rotation
 
-KEY_TOLERANCE = 0.08
 # How far two surfaces may sit apart, in template units, and still be the same point.
 SAME_SURFACE = 0.035
 # Surfaces turned further from a source camera than this carry stretched, useless paint.
@@ -26,33 +25,6 @@ def to_array(image: Image.Image) -> np.ndarray:
 
 def to_image(frame: np.ndarray) -> Image.Image:
     return Image.fromarray(np.round(np.clip(frame, 0, 1) * 255).astype(np.uint8), "RGBA")
-
-
-def cut_out(frame: np.ndarray, near: np.ndarray | None = None) -> np.ndarray:
-    """Make the background transparent, keeping any transparency the image came with.
-
-    Background is whatever resembles the border colour and connects to the border.
-    `near` is a guide silhouette: its inside is kept, and anything far from it dropped.
-    """
-    out = frame.copy()
-    if frame[..., 3].min() > 0.5:
-        rgb = frame[..., :3]
-        border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
-        alike = np.abs(rgb - np.median(border, axis=0)).max(axis=-1) < KEY_TOLERANCE
-        labels, _ = ndimage.label(alike)
-        edge = np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]])
-        solid = ~np.isin(labels, np.unique(edge[edge > 0]))
-        solid = ndimage.binary_opening(solid, iterations=1)
-        if near is not None:
-            # Well inside the guide is figure, even where skin matches the backdrop.
-            inset = max(1, round(near.shape[0] * 0.01))
-            solid |= ndimage.distance_transform_edt(near) > inset
-            solid = ndimage.binary_closing(solid, iterations=inset) | solid
-        out[..., 3] = solid
-    if near is not None:
-        reach = max(4, round(near.shape[0] * 0.09))
-        out[..., 3] *= ndimage.distance_transform_edt(~near) <= reach
-    return out
 
 
 def bleed(frame: np.ndarray) -> np.ndarray:
