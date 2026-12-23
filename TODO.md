@@ -13,8 +13,7 @@ because guessing them wrong is worse than leaving them blank.
 
 ## First real work
 
-- [ ] Replace the placeholder in `sprite_bench/` with something that does the job
-- [ ] Delete `tests/test_smoke.py` once real tests exist
+- [ ] Judge the comparison page and choose a painter and correction (`docs/brief.md`)
 
 ## Archive
 
