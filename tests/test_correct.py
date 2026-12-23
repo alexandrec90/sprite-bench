@@ -7,7 +7,6 @@ from sprite_bench.bench import make_views
 from sprite_bench.correct import (
     align,
     bleed,
-    cut_out,
     disagreement,
     fit_by_height,
     place,
@@ -17,6 +16,7 @@ from sprite_bench.correct import (
     to_array,
     to_image,
 )
+from sprite_bench.cutout import cut_out
 
 
 @pytest.fixture(scope="module")
@@ -47,37 +47,6 @@ def overlap(a, b):
 def test_image_round_trip():
     frame = figure()
     assert to_array(to_image(frame)) == pytest.approx(frame, abs=0.003)
-
-
-def test_cut_out_keeps_enclosed_background_colour():
-    frame = figure()
-    frame[45:55, 25:35, :3] = 0.8
-    alpha = cut_out(frame)[..., 3]
-    assert alpha[50, 30] == 1
-    assert alpha[0, 0] == 0
-    assert alpha.sum() == pytest.approx(60 * 30, rel=0.02)
-
-
-def test_cut_out_respects_existing_transparency_and_the_guide():
-    frame = figure()
-    frame[..., 3] = 0
-    frame[20:80, 15:45, 3] = 1
-    assert (cut_out(frame)[..., 3] == frame[..., 3]).all()
-    near = np.zeros((100, 60), bool)
-    near[60:80, 15:45] = True
-    limited = cut_out(frame, near)[..., 3]
-    assert limited[70, 30] == 1
-    assert limited[25, 30] == 0
-
-
-def test_cut_out_keeps_background_coloured_skin_the_guide_vouches_for():
-    # Grey skin on a grey backdrop, open to it at the edge: seen on the first real sheet.
-    frame = figure()
-    frame[40:60, 30:45, :3] = 0.8
-    guide = np.zeros((100, 60), bool)
-    guide[20:80, 15:45] = True
-    assert cut_out(frame)[50, 38, 3] == 0
-    assert cut_out(frame, guide)[42:58, 30:42, 3].all()
 
 
 def test_bleed_extends_edge_colours_and_leaves_the_figure():

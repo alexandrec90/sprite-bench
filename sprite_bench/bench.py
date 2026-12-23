@@ -11,7 +11,8 @@ import numpy as np
 from scipy import ndimage
 
 from sprite_bench.comfy import Comfy, ComfyError, running
-from sprite_bench.correct import align, bleed, cut_out, disagreement, share_paint, to_image
+from sprite_bench.correct import align, bleed, disagreement, share_paint, to_image
+from sprite_bench.cutout import cut_out
 from sprite_bench.finish import export, share_palette, shrink
 from sprite_bench.guides import View, depth_image, join, render_all, shaded_image
 from sprite_bench.painters import PAINTERS, Brief, MissingInput, chat_prompt, repaint

@@ -11,7 +11,8 @@ import numpy as np
 from PIL import Image
 
 from sprite_bench.comfy import Comfy, ComfyError, PaintJob
-from sprite_bench.correct import cut_out, fit_by_height, split_sheet, to_array, to_image
+from sprite_bench.correct import fit_by_height, split_sheet, to_array, to_image
+from sprite_bench.cutout import cut_out, opaque
 from sprite_bench.finish import load_frames
 from sprite_bench.guides import View, depth_image, join, shaded_image
 
@@ -168,10 +169,14 @@ def paint_import(views: list[View], brief: Brief, comfy: Comfy | None) -> list[n
         raise MissingInput("needs images made elsewhere: --import FILE (one sheet, or five files)")
     if len(brief.imports) not in (1, len(views)):
         raise ValueError(f"give 1 sheet or {len(views)} images, not {len(brief.imports)}")
-    figures = [cut_out(f) for f in load_frames(list(brief.imports))]
+    originals = load_frames(list(brief.imports))
+    figures = [cut_out(f) for f in originals]
     if len(figures) == 1:
         figures = split_sheet(figures[0], len(views))
-    return [fit_by_height(f, v.mask) for f, v in zip(figures, views, strict=True)]
+        originals *= len(views)
+    # Cut only roughly here, to find each figure; the guide makes the proper cut later.
+    placed = [fit_by_height(f, v.mask) for f, v in zip(figures, views, strict=True)]
+    return [opaque(p, o) for p, o in zip(placed, originals, strict=True)]
 
 
 def paint_import_refined(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
