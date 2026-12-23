@@ -18,7 +18,9 @@ def shrink(frame: np.ndarray, factor: float) -> np.ndarray:
     flat = np.concatenate([frame[..., :3] * frame[..., 3:], frame[..., 3:]], axis=-1)
     small = np.stack(
         [
-            np.asarray(Image.fromarray(flat[..., c].astype(np.float32)).resize(size, Image.Resampling.BOX))
+            np.asarray(
+                Image.fromarray(flat[..., c].astype(np.float32)).resize(size, Image.Resampling.BOX)
+            )
             for c in range(4)
         ],
         axis=-1,

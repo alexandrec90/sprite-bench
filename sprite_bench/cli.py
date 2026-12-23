@@ -20,7 +20,9 @@ def _listing(known: dict, text: str) -> tuple[str, ...]:
     names = tuple(known) if text == "all" else tuple(text.split(","))
     unknown = [n for n in names if n not in known]
     if unknown:
-        raise argparse.ArgumentTypeError(f"unknown: {', '.join(unknown)}; choose from {', '.join(known)}")
+        raise argparse.ArgumentTypeError(
+            f"unknown: {', '.join(unknown)}; choose from {', '.join(known)}"
+        )
     return names
 
 
@@ -43,7 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--pose", default="stand")
         sub.add_argument("--subject", default=DEFAULT_SUBJECT, help="what to paint, in words")
         sub.add_argument("--out", type=Path, help="output folder; default runs/<time>")
-    run.add_argument("--painters", type=painter_list, default=tuple(PAINTERS), help="comma list or all")
+    run.add_argument(
+        "--painters", type=painter_list, default=tuple(PAINTERS), help="comma list or all"
+    )
     run.add_argument(
         "--corrections", type=correction_list, default=tuple(CORRECTIONS), help="comma list or all"
     )
@@ -54,7 +58,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--control-strength", type=float, default=0.6, help="how hard the guide pulls")
     run.add_argument("--control-end", type=float, default=0.6, help="when the guide lets go, 0-1")
     run.add_argument("--reference-weight", type=float, default=0.7)
-    run.add_argument("--refine", type=float, default=0.45, help="how much import-refined changes, 0-1")
+    run.add_argument(
+        "--refine", type=float, default=0.45, help="how much import-refined changes, 0-1"
+    )
     run.add_argument("--height", type=int, default=64, help="sprite height in pixels")
     run.add_argument("--colors", type=int, default=32)
     return parser

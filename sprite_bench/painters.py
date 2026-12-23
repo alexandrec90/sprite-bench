@@ -134,9 +134,7 @@ def paint_sheet(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np
     return _cells(comfy.run(_job(comfy, brief, sheet_prompt(brief.subject), guide)), views)
 
 
-def paint_sheet_reference(
-    views: list[View], brief: Brief, comfy: Comfy | None
-) -> list[np.ndarray]:
+def paint_sheet_reference(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     guide = join([depth_image(v) for v in views])
     job = _job(comfy, brief, sheet_prompt(brief.subject), guide)
@@ -158,9 +156,7 @@ def paint_views(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np
     return [_single(v, brief, comfy, reference=False) for v in views]
 
 
-def paint_views_reference(
-    views: list[View], brief: Brief, comfy: Comfy | None
-) -> list[np.ndarray]:
+def paint_views_reference(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     return [_single(v, brief, comfy, reference=True) for v in views]
 
@@ -177,9 +173,7 @@ def paint_import(views: list[View], brief: Brief, comfy: Comfy | None) -> list[n
     return [fit_by_height(f, v.mask) for f, v in zip(figures, views, strict=True)]
 
 
-def paint_import_refined(
-    views: list[View], brief: Brief, comfy: Comfy | None
-) -> list[np.ndarray]:
+def paint_import_refined(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     """Imported images lightly repainted by SDXL under the depth guide."""
     frames = paint_import(views, brief, None)
     comfy = _need(comfy)

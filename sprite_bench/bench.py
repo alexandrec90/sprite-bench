@@ -168,7 +168,9 @@ def _card(result: Result) -> str:
 
 def write_report(session: Session) -> Path:
     rows = [vars(r) for r in session.results]
-    (session.folder / "results.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+    (session.folder / "results.json").write_text(
+        json.dumps(rows, indent=2) + "\n", encoding="utf-8"
+    )
     parts = []
     for name in dict.fromkeys(r.painter for r in session.results):
         mine = [r for r in session.results if r.painter == name]

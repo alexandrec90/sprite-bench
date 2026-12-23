@@ -200,7 +200,9 @@ def _floater() -> list[Limb]:
     ]
     for name, side in (("l", 1.0), ("r", -1.0)):
         base = middle + np.array([side * 0.26, 0.34, 0])
-        limbs.append(_tube(f"horn_{name}", base, base + np.array([side * 0.12, 0.2, 0]), 0.06, 0.02))
+        limbs.append(
+            _tube(f"horn_{name}", base, base + np.array([side * 0.12, 0.2, 0]), 0.06, 0.02)
+        )
     return limbs
 
 

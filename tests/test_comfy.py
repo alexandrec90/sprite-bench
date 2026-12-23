@@ -74,7 +74,12 @@ def links(graph):
 
 @pytest.mark.parametrize(
     "extra",
-    [{}, {"reference": "r.png"}, {"init": "i.png", "denoise": 0.4}, {"init": "i.png", "mask": "m.png"}],
+    [
+        {},
+        {"reference": "r.png"},
+        {"init": "i.png", "denoise": 0.4},
+        {"init": "i.png", "mask": "m.png"},
+    ],
 )
 def test_workflow_links_all_resolve(extra):
     graph = build_workflow(PaintJob(**{**vars(JOB), **extra}))
