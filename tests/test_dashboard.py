@@ -147,9 +147,7 @@ def test_a_job_asked_for_here_becomes_a_model(tmp_path):
         page = ask(port, "GET", "/")[2].decode()
         token = page.split('const TOKEN = "')[1].split('"')[0]
         order = {"subject": "toad", "painter": "flat", "animations": ["pain"], "height": 24}
-        status, _, body = ask(
-            port, "POST", "/api/jobs", json.dumps(order), {TOKEN_HEADER: token}
-        )
+        status, _, body = ask(port, "POST", "/api/jobs", json.dumps(order), {TOKEN_HEADER: token})
         assert status == 200
         deadline = time.monotonic() + 90
         while True:
@@ -281,12 +279,13 @@ def test_the_command_serves_the_folder_it_is_run_in(monkeypatch):
 
 
 def browser() -> str:
-    places = [
-        shutil.which(name) for name in ("google-chrome", "chromium", "chrome", "msedge")
-    ] + [
+    places = [shutil.which(name) for name in ("google-chrome", "chromium", "chrome", "msedge")] + [
         str(Path(os.environ.get(base, "")) / rest)
         for base in ("PROGRAMFILES", "PROGRAMFILES(X86)")
-        for rest in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")
+        for rest in (
+            "Google/Chrome/Application/chrome.exe",
+            "Microsoft/Edge/Application/msedge.exe",
+        )
     ]
     found = next((p for p in places if p and Path(p).is_file()), None)
     if found is None:

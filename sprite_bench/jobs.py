@@ -53,7 +53,9 @@ class Job:
 def new_id(subject: str) -> str:
     """Also the result's folder name: when, the first words, and four digits to be unique."""
     words = re.findall("[a-z0-9]+", subject.lower())[:3]
-    return "-".join([time.strftime("%Y%m%d-%H%M%S"), *(w[:16] for w in words), secrets.token_hex(2)])
+    return "-".join(
+        [time.strftime("%Y%m%d-%H%M%S"), *(w[:16] for w in words), secrets.token_hex(2)]
+    )
 
 
 def read_stage(log: str, known: list[str]) -> int:
