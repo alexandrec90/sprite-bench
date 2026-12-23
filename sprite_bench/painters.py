@@ -16,6 +16,10 @@ from sprite_bench.cutout import cut_out, opaque
 from sprite_bench.finish import load_frames
 from sprite_bench.guides import View, depth_image, join, shaded_image
 
+DEFAULT_SUBJECT = (
+    "demon creature with brown leathery hide, bone spikes on its shoulders, "
+    "red eyes, long claws and a ragged loincloth"
+)
 STYLE = (
     "1990s first-person shooter monster sprite, hand-painted miniature, detailed texture, "
     "strong top light, full body, plain light gray background"
@@ -223,14 +227,23 @@ class Painter:
     paint: Callable[[list[View], Brief, Comfy | None], list[np.ndarray]]
     about: str
     uses_comfy: bool = True
+    needs_image: bool = False
 
 
 PAINTERS: dict[str, Painter] = {
     "flat": Painter(paint_flat, "no AI, a coloured clay render; checks the plumbing", False),
     "sdxl-sheet": Painter(paint_sheet, "SDXL paints all five angles in one image"),
-    "sdxl-sheet-ref": Painter(paint_sheet_reference, "the same, steered by a concept image"),
+    "sdxl-sheet-ref": Painter(
+        paint_sheet_reference, "the same, steered by a concept image", needs_image=True
+    ),
     "sdxl-views": Painter(paint_views, "SDXL paints each angle alone, larger"),
-    "sdxl-views-ref": Painter(paint_views_reference, "the same, steered by a concept image"),
-    "import": Painter(paint_import, "images you made elsewhere, such as in a chat model", False),
-    "import-refined": Painter(paint_import_refined, "imported images, lightly redone by SDXL"),
+    "sdxl-views-ref": Painter(
+        paint_views_reference, "the same, steered by a concept image", needs_image=True
+    ),
+    "import": Painter(
+        paint_import, "images you made elsewhere, such as in a chat model", False, needs_image=True
+    ),
+    "import-refined": Painter(
+        paint_import_refined, "imported images, lightly redone by SDXL", needs_image=True
+    ),
 }
