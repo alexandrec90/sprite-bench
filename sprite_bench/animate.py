@@ -57,6 +57,7 @@ class Sprite:
     file: str
     frame: np.ndarray
     ground: int
+    hold: int = 150  # milliseconds
 
 
 def frame_camera(poses: list[list[Ellipsoid]], scale: float) -> Camera:
@@ -138,13 +139,13 @@ def make_sprites(plan: Plan, skins: tuple[Skin, Skin], factor: float) -> list[Sp
     for name in plan.names:
         print(f"{name} ...", flush=True)
         frames, ground = draw_animation(plan, known[name], skins, factor)
-        for turned in frames:
+        for key, turned in zip(known[name].keys, frames, strict=True):
             letter = next(letters)
             for number, frame in enumerate(turned, start=1):
                 # Rotation 0 means the frame is used whatever the viewing angle.
                 rotation = number if len(turned) > 1 else 0
                 file = f"{plan.sprite}{letter}{rotation}.png"
-                sprites.append(Sprite(name, file, frame, ground))
+                sprites.append(Sprite(name, file, frame, ground, key.hold))
     small = share_palette([s.frame for s in sprites], plan.colors)
     return [replace(s, frame=f) for s, f in zip(sprites, small, strict=True)]
 
@@ -165,13 +166,18 @@ def export_animations(plan: Plan, sprites: list[Sprite], folder: Path) -> None:
     offsets = {}
     for s in sprites:
         to_image(s.frame).save(folder / "sprites" / s.file)
-        offsets[s.file] = {"animation": s.animation, "x": s.frame.shape[1] // 2, "y": s.ground}
+        offsets[s.file] = {
+            "animation": s.animation,
+            "x": s.frame.shape[1] // 2,
+            "y": s.ground,
+            "ms": s.hold,
+        }
     text = json.dumps(offsets, indent=2) + "\n"
     (folder / "sprites" / "offsets.json").write_text(text, encoding="utf-8")
     cards = []
     for name in plan.names:
         images = preview([s for s in sprites if s.animation == name], known[name])
-        delays = [known[name].delay] * len(images)
+        delays = [key.hold for key in known[name].keys]
         if not known[name].rotations:
             delays[-1] = 1500
         images[0].save(

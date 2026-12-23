@@ -36,15 +36,16 @@ uv run sprite-bench animate --subject "..." --height 96
 
 Paints the creature standing and once more wounded, then carries both paintings through
 every frame. `index.html` previews the result; `sprites/` holds the PNGs and
-`offsets.json`, which says where each one touches the ground.
+`offsets.json`, which says where each one touches the ground and how long to show it
+(`ms`). Keep those times: a slow wind-up and a very short strike give the attack its weight.
 
 | Animation | Frames | Angles | Letters |
 | --- | --- | --- | --- |
-| `walk` | 4 | 8 | A-D |
-| `attack` | 3 | 8 | E-G |
-| `pain` | 1 | 8 | H |
-| `death` | 6 | 1 | I-N |
-| `gib` | 6 | 1 | O-T |
+| `walk` | 8 | 8 | A-H |
+| `attack` | 5 | 8 | I-M |
+| `pain` | 1 | 8 | N |
+| `death` | 6 | 1 | O-T |
+| `gib` | 6 | 1 | U-Z |
 
 Letters run in the order the animations are asked for, so they shift if you leave some out.
 File names are the name, the frame letter, then the angle: 1-8, or 0 for every angle.
@@ -58,8 +59,8 @@ File names are the name, the frame letter, then the angle: 1-8, or 0 for every a
 | The file names | `--name IMPX` |
 
 `--painter flat` needs no GPU and shows the motion alone. With `flat` or `import`, ComfyUI
-is not started and the wounds are drawn without AI. The key poses are in
-`sprite_bench/motion.py`.
+is not started and the wounds are drawn without AI. Walk and attack poses are in
+`sprite_bench/gait.py`, the rest in `sprite_bench/motion.py`.
 
 ## ComfyUI
 

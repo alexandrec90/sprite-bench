@@ -32,7 +32,8 @@ ellipsoids, so each pixel looks its colour up at the same spot on the standing b
 | Paint is blended per surface point | One point then gets one colour in every view |
 | Paint outside the guide is kept as is | Horns and spikes have no guide surface to share through |
 | Animation frames are never painted one by one | Separate paintings flicker; one carried painting cannot |
-| Loose paint moves with the nearest ellipsoid | Horns then follow the head in every pose |
+| Loose paint moves with the nearest ellipsoid, hands, feet and head first | Horns follow the head, and fingers the hand rather than the thigh beside it |
+| Hips, chest and head move in the walk and attack | With only the limbs swinging, the body looked stiff |
 | Gashes are drawn after SDXL's wounds | SDXL adds blood but hardly opens the body |
 | Death and gib have one angle | A corpse seen from one side is the genre's convention, and an eighth of the work |
 
