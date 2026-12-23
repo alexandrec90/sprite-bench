@@ -4,8 +4,14 @@ version = "0.1.0"
 description = "Test bench for making consistent multi-angle 2.5D game sprites from primitive 3D guides and swappable image painters"
 requires-python = ">=3.12"
 dependencies = [
+  "numpy>=2.0",
+  "pillow>=11.0",
   "pydantic-settings>=2.4",
+  "scipy>=1.14",
 ]
+
+[project.scripts]
+sprite-bench = "sprite_bench.cli:main"
 
 [project.optional-dependencies]
 # Host-only toolchain. Deliberately NOT installed into the container image — it is
@@ -13,6 +19,7 @@ dependencies = [
 dev = [
   "ruff>=0.15",
   "mypy>=1.11",
+  "scipy-stubs>=1.14",
   # 9.1: it applies `pythonpath` before loading `addopts`' `-p devkit_temproot`.
   "pytest>=9.1",
   "pytest-cov>=5.0",
