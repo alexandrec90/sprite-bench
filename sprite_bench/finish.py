@@ -57,7 +57,7 @@ def eight_way(frames: list[np.ndarray]) -> list[np.ndarray]:
     return [*frames, *(frames[i][:, ::-1] for i in (3, 2, 1))]
 
 
-def _on_backdrop(frame: np.ndarray) -> Image.Image:
+def on_backdrop(frame: np.ndarray) -> Image.Image:
     base = Image.new("RGBA", (frame.shape[1], frame.shape[0]), (*BACKDROP, 255))
     base.alpha_composite(to_image(frame))
     size = (base.width * GIF_SCALE, base.height * GIF_SCALE)
@@ -76,7 +76,7 @@ def export(frames: list[np.ndarray], folder: Path, name: str, ground: int) -> No
         offsets[file] = {"x": frame.shape[1] // 2, "y": ground}
     (folder / "offsets.json").write_text(json.dumps(offsets, indent=2) + "\n", encoding="utf-8")
     to_image(np.concatenate(frames, axis=1)).save(folder / "strip.png")
-    turn = [_on_backdrop(f) for f in eight_way(frames)]
+    turn = [on_backdrop(f) for f in eight_way(frames)]
     turn[0].save(
         folder / "turntable.gif", save_all=True, append_images=turn[1:], duration=220, loop=0
     )

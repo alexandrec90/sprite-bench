@@ -28,6 +28,39 @@ listed as skipped.
 
 Templates: `humanoid`, `hunched`, `brute`, `quadruped`, `floater`.
 
+## Animate
+
+```bash
+uv run sprite-bench animate --subject "..." --height 96
+```
+
+Paints the creature standing and once more wounded, then carries both paintings through
+every frame. `index.html` previews the result; `sprites/` holds the PNGs and
+`offsets.json`, which says where each one touches the ground.
+
+| Animation | Frames | Angles | Letters |
+| --- | --- | --- | --- |
+| `walk` | 4 | 8 | A-D |
+| `attack` | 3 | 8 | E-G |
+| `pain` | 1 | 8 | H |
+| `death` | 6 | 1 | I-N |
+| `gib` | 6 | 1 | O-T |
+
+Letters run in the order the animations are asked for, so they shift if you leave some out.
+File names are the name, the frame letter, then the angle: 1-8, or 0 for every angle.
+
+| To change | Add |
+| --- | --- |
+| Which animations | `--animations walk,death` |
+| Who paints | `--painter import --import sheet.png` |
+| How it looks once hurt | `--wounds "..."`, `--wound-strength 0.7` |
+| Blood colour | `--blood 2faa20` |
+| The file names | `--name IMPX` |
+
+`--painter flat` needs no GPU and shows the motion alone. With `flat` or `import`, ComfyUI
+is not started and the wounds are drawn without AI. The key poses are in
+`sprite_bench/motion.py`.
+
 ## ComfyUI
 
 Expected in `~/Tools/ComfyUI` (set `COMFYUI_DIR` to move it), with its own `.venv` holding

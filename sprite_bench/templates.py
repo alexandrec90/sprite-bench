@@ -211,7 +211,11 @@ def build_limbs(template: Template, pose: str) -> list[Limb]:
         raise ValueError(
             f"template {template.name!r} has no pose {pose!r}; it has {sorted(template.poses)}"
         )
-    angles = template.poses[pose]
+    return pose_limbs(template, template.poses[pose])
+
+
+def pose_limbs(template: Template, angles: dict[str, float]) -> list[Limb]:
+    """The same limbs in the same order whatever the pose, so paint can follow them."""
     if template.kind == "quadruped":
         return _quadruped(angles)
     if template.kind == "floater":

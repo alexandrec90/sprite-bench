@@ -17,6 +17,9 @@ project compares ways to fix that, end to end, **before** settling on one.
 
 Every painter runs through every correction, and one page shows them all.
 
+**Animate** paints only the standing pose, whole and wounded. Every key pose moves the same
+ellipsoids, so each pixel looks its colour up at the same spot on the standing body.
+
 ## Decisions
 
 | Decision | Reason |
@@ -28,10 +31,14 @@ Every painter runs through every correction, and one page shows them all.
 | Depth guide released partway (`--control-end`) | Followed to the end, limbs look like tubes |
 | Paint is blended per surface point | One point then gets one colour in every view |
 | Paint outside the guide is kept as is | Horns and spikes have no guide surface to share through |
+| Animation frames are never painted one by one | Separate paintings flicker; one carried painting cannot |
+| Loose paint moves with the nearest ellipsoid | Horns then follow the head in every pose |
+| Gashes are drawn after SDXL's wounds | SDXL adds blood but hardly opens the body |
+| Death and gib have one angle | A corpse seen from one side is the genre's convention, and an eighth of the work |
 
 ## Out of scope for now
 
-Training a model, death animations, animation sheets, and exporting to an engine's archive.
+Training a model, and exporting to an engine's archive.
 
 ## Open questions
 
