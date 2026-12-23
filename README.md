@@ -2,47 +2,6 @@
 
 Test bench for making consistent multi-angle 2.5D game sprites from primitive 3D guides and swappable image painters
 
-See [docs/brief.md](docs/brief.md) for why it exists and how it works.
-
-## Use
-
-```bash
-uv run sprite-bench check                       # is ComfyUI in place?
-uv run sprite-bench guide --out runs/guide      # guide sheet + prompt for a chat image model
-uv run sprite-bench run                         # every painter x every correction
-```
-
-`run` starts ComfyUI if it is not already up, and ends by printing the path of an
-`index.html` that shows all results. Painters that need an image you have not given are
-listed as skipped.
-
-| To test | Add |
-| --- | --- |
-| Images made elsewhere | `--import sheet.png`, or five files ordered front to back |
-| A concept image steering SDXL | `--reference concept.png` |
-| Only some options | `--painters sdxl-sheet,import --corrections align,project` |
-| Another body or pose | `--template hunched --pose attack1` |
-| Another creature | `--subject "..."` |
-| Limbs that look like tubes | lower `--control-strength` or `--control-end` |
-| Another roll of the dice | `--seed 2` |
-
-Templates: `humanoid`, `hunched`, `brute`, `quadruped`, `floater`.
-
-## ComfyUI
-
-Expected in `~/Tools/ComfyUI` (set `COMFYUI_DIR` to move it), with its own `.venv` holding
-CUDA PyTorch and the `ComfyUI_IPAdapter_plus` custom node. Model files, from Hugging Face:
-
-| Folder in `models/` | Saved as | From |
-| --- | --- | --- |
-| `checkpoints` | `sd_xl_base_1.0.safetensors` | `stabilityai/stable-diffusion-xl-base-1.0` |
-| `vae` | `sdxl_vae_fp16_fix.safetensors` | `madebyollin/sdxl-vae-fp16-fix`, `sdxl_vae.safetensors` |
-| `controlnet` | `controlnet-union-sdxl-promax.safetensors` | `xinsir/controlnet-union-sdxl-1.0`, `diffusion_pytorch_model_promax.safetensors` |
-| `ipadapter` | `ip-adapter-plus_sdxl_vit-h.safetensors` | `h94/IP-Adapter`, `sdxl_models/` |
-| `clip_vision` | `CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors` | `h94/IP-Adapter`, `models/image_encoder/model.safetensors` |
-
-Any other SDXL checkpoint works too: put it in `checkpoints` and set `CHECKPOINT`.
-
 Generated from [devkit](https://github.com/alexandrec90/devkit)'s project
 template. The agent harness in `scripts/hooks/` is vendored from there — see
 `CLAUDE.md`, "Vendored agent harness".
