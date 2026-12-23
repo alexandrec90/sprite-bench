@@ -8,7 +8,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from sprite_bench.gait import BIPED_ATTACK, STAND, biped_walk, numbered, quadruped_walk
+
 LIMB_STEPS = 48
+Point = tuple[float, float, float]
+X: Point = (1.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -16,15 +20,19 @@ class Limb:
     """A tapered elliptic tube from `a` to `b`; `a == b` makes a single ellipsoid.
 
     Radii are (sideways, front-to-back) at each end. `length` is the radius along the
-    axis, used for a single ellipsoid only.
+    axis, used for a single ellipsoid only. `side` is which way "sideways" points, at each
+    end when it differs, so that the surface turns and twists with the body.
     """
 
     part: str
-    a: tuple[float, float, float]
-    b: tuple[float, float, float]
+    a: Point
+    b: Point
     ra: tuple[float, float]
     rb: tuple[float, float]
     length: float = 0.0
+    side: Point = X
+    side_b: Point | None = None
+    up: Point = (0.0, 1.0, 0.0)  # a single ellipsoid's long axis
 
 
 @dataclass(frozen=True)
@@ -59,39 +67,26 @@ class Template:
     kind: str = "biped"
 
 
-# Degrees. Pitch swings a limb forward; spread swings it away from the body.
-_STAND: dict[str, float] = {"arm_spread": 14, "elbow_l": 18, "elbow_r": 18, "leg_spread": 7}
-_WALK: dict[str, dict[str, float]] = {
-    f"walk{i + 1}": {
-        **_STAND,
-        "hip_l": hip,
-        "hip_r": -hip,
-        "knee_l": knee_l,
-        "knee_r": knee_r,
-        "arm_l": -hip,
-        "arm_r": hip,
+def _biped_poses(weight: float = 1.0) -> dict[str, dict[str, float]]:
+    return {
+        "stand": STAND,
+        **numbered("walk", biped_walk(weight)),
+        **numbered("attack", BIPED_ATTACK),
     }
-    for i, (hip, knee_l, knee_r) in enumerate([(28, 5, 25), (6, 5, 50), (-28, 25, 5), (-6, 50, 5)])
-}
-_BIPED_POSES: dict[str, dict[str, float]] = {
-    "stand": _STAND,
-    **_WALK,
-    "attack1": {**_STAND, "arm_r": 165, "elbow_r": 35, "hip_l": 14, "hip_r": -12},
-    "attack2": {**_STAND, "arm_r": 80, "elbow_r": 8, "hip_l": 22, "hip_r": -18, "lean": 14},
-}
+
 
 TEMPLATES: dict[str, Template] = {
-    "humanoid": Template("humanoid", (320, 640), _BIPED_POSES),
+    "humanoid": Template("humanoid", (320, 640), _biped_poses()),
     "hunched": Template(
         "hunched",
         (384, 512),
-        _BIPED_POSES,
+        _biped_poses(1.3),
         Build(lean=28, shoulder=0.27, chest=(0.25, 0.17), arm=0.07, arm_length=0.37, head=0.13),
     ),
     "brute": Template(
         "brute",
         (384, 512),
-        _BIPED_POSES,
+        _biped_poses(1.7),
         Build(
             shoulder=0.36,
             chest=(0.34, 0.24),
@@ -104,7 +99,7 @@ TEMPLATES: dict[str, Template] = {
     "quadruped": Template(
         "quadruped",
         (384, 512),
-        {"stand": {}, "walk1": {"stride": 24}, "walk2": {"stride": -24}},
+        {"stand": {}, **numbered("walk", quadruped_walk())},
         kind="quadruped",
     ),
     "floater": Template("floater", (384, 512), {"stand": {}}, kind="floater"),
@@ -117,72 +112,144 @@ def _swing(pitch: float, spread: float, side: float) -> np.ndarray:
     return np.array([side * np.sin(s), -np.cos(p) * np.cos(s), np.sin(p) * np.cos(s)])
 
 
-def _point(v: np.ndarray) -> tuple[float, float, float]:
+def _yaw(degrees: float) -> np.ndarray:
+    """Turn about the vertical; positive brings the left side forward."""
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    return np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
+
+
+def _roll(degrees: float) -> np.ndarray:
+    """Tip sideways; positive raises the left side."""
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def _pitch(degrees: float) -> np.ndarray:
+    """Tip forward."""
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def _point(v: np.ndarray) -> Point:
     return float(v[0]), float(v[1]), float(v[2])
 
 
-def _tube(part: str, a: np.ndarray, b: np.ndarray, ra: float, rb: float) -> Limb:
-    return Limb(part, _point(a), _point(b), (ra, ra), (rb, rb))
+def _tube(part: str, a: np.ndarray, b: np.ndarray, ra: float, rb: float, side: Point = X) -> Limb:
+    return Limb(part, _point(a), _point(b), (ra, ra), (rb, rb), side=side)
 
 
-def _ball(part: str, at: np.ndarray, rx: float, ry: float, rz: float) -> Limb:
-    return Limb(part, _point(at), _point(at), (rx, rz), (rx, rz), ry)
+def _ball(
+    part: str, at: np.ndarray, rx: float, ry: float, rz: float, turn: np.ndarray | None = None
+) -> Limb:
+    turn = np.eye(3) if turn is None else turn
+    side, up = _point(turn[:, 0]), _point(turn[:, 1])
+    return Limb(part, _point(at), _point(at), (rx, rz), (rx, rz), ry, side, up=up)
+
+
+def _arm(build: Build, pose: dict[str, float], name: str, root: np.ndarray) -> list[Limb]:
+    """`root` is where the shoulder leaves the chest."""
+    side = 1.0 if name == "l" else -1.0
+    turn = _yaw(pose.get("twist", 0))
+    across = turn @ _roll(pose.get("bend", 0)) @ np.array([side * build.shoulder, 0, 0])
+    shoulder = root + across
+    pitch = pose.get(f"arm_{name}", 0)
+    spread = pose.get(f"arm_spread_{name}", pose.get("arm_spread", 0))
+    elbow = shoulder + turn @ _swing(pitch, spread, side) * build.arm_length
+    bent = pitch + pose.get(f"elbow_{name}", 0)
+    wrist = elbow + turn @ _swing(bent, spread / 2, side) * build.arm_length
+    hand = wrist + turn @ _swing(bent, 0, side) * 0.06
+    x = _point(turn[:, 0])
+    return [
+        _tube(f"shoulder_{name}", root, shoulder, 0.1, build.arm * 1.25, x),
+        _tube(f"upper_arm_{name}", shoulder, elbow, build.arm * 1.25, build.arm, x),
+        _tube(f"forearm_{name}", elbow, wrist, build.arm, build.arm * 0.7, x),
+        _ball(f"hand_{name}", hand, build.arm * 0.8, build.arm * 1.2, build.arm, turn),
+    ]
+
+
+def _leg(build: Build, pose: dict[str, float], name: str, hip: np.ndarray) -> list[Limb]:
+    side = 1.0 if name == "l" else -1.0
+    # Swaying tips both legs the same way, so that the hips move over the planted foot.
+    tip = -side * pose.get("sway", 0)
+    pitch = pose.get(f"hip_{name}", 0)
+    knee = hip + _swing(pitch, pose.get("leg_spread", 0) + tip, side) * 0.44
+    ankle = knee + _swing(pitch - pose.get(f"knee_{name}", 0), tip, side) * 0.42
+    toe = ankle + _pitch(-pose.get(f"foot_{name}", 0)) @ np.array([side * 0.03, -0.03, 0.14])
+    return [
+        _tube(f"thigh_{name}", hip, knee, build.leg, build.leg * 0.72),
+        _tube(f"shin_{name}", knee, ankle, build.leg * 0.72, build.leg * 0.5),
+        _tube(f"foot_{name}", ankle, toe, build.leg * 0.55, build.leg * 0.45),
+    ]
 
 
 def _biped(build: Build, pose: dict[str, float]) -> list[Limb]:
-    hips = np.zeros(3)
-    lean = np.radians(build.lean + pose.get("lean", 0))
-    up = np.array([0.0, np.cos(lean), np.sin(lean)])
-    chest, neck = hips + up * 0.36, hips + up * 0.56
-    head = neck + np.array([0.0, 0.13, 0.03 + 0.10 * np.sin(lean)])
-    limbs = [
-        Limb("torso", _point(hips), _point(chest), build.waist, build.chest),
-        Limb("torso", _point(chest), _point(neck), build.chest, (0.08, 0.08)),
-        _ball("head", head, build.head * 0.88, build.head * 1.15, build.head),
+    lean, bend, twist = (pose.get(k, 0) for k in ("lean", "bend", "twist"))
+    hips = np.array([0.86 * np.sin(np.radians(pose.get("sway", 0))), 0, pose.get("shift", 0)])
+    # The back curves: its upper part leans further than its lower part.
+    low = _roll(bend / 2) @ _pitch(build.lean + lean * 0.75) @ np.array([0, 1.0, 0])
+    high = _roll(bend) @ _pitch(build.lean + lean * 1.3) @ np.array([0, 1.0, 0])
+    chest = hips + low * 0.36
+    neck = chest + high * 0.2
+    pelvis = _yaw(pose.get("hip_turn", 0)) @ _roll(pose.get("hip_tilt", 0))
+    ribs = _yaw(twist) @ _roll(bend)
+    # The head keeps looking ahead while the chest turns under it.
+    face = _yaw(twist * 0.2 + pose.get("look", 0)) @ _pitch(pose.get("nod", 0))
+    head = neck + face @ np.array([0.0, 0.13, 0.03 + 0.10 * high[2]])
+    hip_side, rib_side = _point(pelvis[:, 0]), _point(ribs[:, 0])
+    torso = [
+        Limb(
+            "torso",
+            _point(hips),
+            _point(chest),
+            build.waist,
+            build.chest,
+            side=hip_side,
+            side_b=rib_side,
+        ),
+        Limb("torso", _point(chest), _point(neck), build.chest, (0.08, 0.08), side=rib_side),
+        _ball("head", head, build.head * 0.88, build.head * 1.15, build.head, face),
     ]
+    limbs = torso
     for name, side in (("l", 1.0), ("r", -1.0)):
-        shoulder = hips + up * 0.47 + np.array([side * build.shoulder, 0, 0])
-        pitch, spread = pose.get(f"arm_{name}", 0), pose.get("arm_spread", 0)
-        elbow = shoulder + _swing(pitch, spread, side) * build.arm_length
-        bent = pitch + pose.get(f"elbow_{name}", 0)
-        wrist = elbow + _swing(bent, spread / 2, side) * build.arm_length
-        hand = wrist + _swing(bent, 0, side) * 0.06
-        limbs += [
-            _tube(f"shoulder_{name}", chest + up * 0.08, shoulder, 0.1, build.arm * 1.25),
-            _tube(f"upper_arm_{name}", shoulder, elbow, build.arm * 1.25, build.arm),
-            _tube(f"forearm_{name}", elbow, wrist, build.arm, build.arm * 0.7),
-            _ball(f"hand_{name}", hand, build.arm * 0.8, build.arm * 1.2, build.arm),
-        ]
-        hip = hips + np.array([side * build.waist[0] * 0.62, -0.05, 0])
-        pitch, spread = pose.get(f"hip_{name}", 0), pose.get("leg_spread", 0)
-        knee = hip + _swing(pitch, spread, side) * 0.44
-        ankle = knee + _swing(pitch - pose.get(f"knee_{name}", 0), 0, side) * 0.42
-        toe = ankle + np.array([side * 0.03, -0.03, 0.14])
-        limbs += [
-            _tube(f"thigh_{name}", hip, knee, build.leg, build.leg * 0.72),
-            _tube(f"shin_{name}", knee, ankle, build.leg * 0.72, build.leg * 0.5),
-            _tube(f"foot_{name}", ankle, toe, build.leg * 0.55, build.leg * 0.45),
-        ]
+        limbs += _arm(build, pose, name, chest + high * 0.1)
+        socket = np.array([side * build.waist[0] * 0.62, -0.05, 0])
+        limbs += _leg(build, pose, name, hips + pelvis @ socket)
     return limbs
 
 
 def _quadruped(pose: dict[str, float]) -> list[Limb]:
-    rear, front = np.array([0, 0.62, -0.36]), np.array([0, 0.68, 0.30])
-    skull, muzzle = np.array([0, 0.90, 0.56]), np.array([0, 0.84, 0.74])
+    bob, spine = pose.get("bob", 0), pose.get("spine", 0)
+    rear, front = np.array([0, 0.62 - bob, -0.36]), np.array([0, 0.68 + bob, 0.30])
+    nod = _yaw(-spine) @ _pitch(pose.get("neck", 0))
+    skull = front + nod @ np.array([0, 0.22, 0.26])
+    muzzle = skull + nod @ np.array([0, -0.06, 0.18])
+    wag = _yaw(pose.get("tail", 0)) @ np.array([0, -0.10, -0.36])
+    tilt = pose.get("hip_tilt", 0)
+    hind, fore = _yaw(spine) @ _roll(tilt), _yaw(-spine) @ _roll(-tilt)
+    face = _point(nod[:, 0])
     limbs = [
-        Limb("torso", _point(rear), _point(front), (0.16, 0.17), (0.20, 0.23)),
-        _tube("neck", front, skull, 0.15, 0.10),
-        _ball("head", skull, 0.12, 0.12, 0.14),
-        _tube("head", skull, muzzle, 0.09, 0.06),
-        _tube("tail", rear, np.array([0, 0.52, -0.72]), 0.06, 0.02),
+        Limb(
+            "torso",
+            _point(rear),
+            _point(front),
+            (0.16, 0.17),
+            (0.20, 0.23),
+            side=_point(hind[:, 0]),
+            side_b=_point(fore[:, 0]),
+        ),
+        _tube("neck", front, skull, 0.15, 0.10, face),
+        _ball("head", skull, 0.12, 0.12, 0.14, nod),
+        _tube("head", skull, muzzle, 0.09, 0.06, face),
+        _tube("tail", rear, rear + wag, 0.06, 0.02),
     ]
     stride = pose.get("stride", 0)
-    for end, base in (("front", front), ("rear", rear)):
+    for end, base, turn in (("front", front, fore), ("rear", rear, hind)):
         for name, side in (("l", 1.0), ("r", -1.0)):
-            pitch = stride * side * (1 if end == "front" else -1)
-            hip = base + np.array([side * 0.14, -0.08, 0])
+            swing = stride * side * (1 if end == "front" else -1)
+            pitch = pose.get(f"{end}_{name}", swing)
+            hip = base + turn @ np.array([side * 0.14, -0.08, 0])
             knee = hip + _swing(pitch, 0, side) * 0.27
-            foot = knee + _swing(pitch - 8, 0, side) * 0.27
+            foot = knee + _swing(pitch - pose.get(f"{end}_{name}_knee", 8), 0, side) * 0.27
             limbs += [
                 _tube(f"{end}_thigh_{name}", hip, knee, 0.09, 0.06),
                 _tube(f"{end}_shin_{name}", knee, foot, 0.06, 0.045),
@@ -191,12 +258,13 @@ def _quadruped(pose: dict[str, float]) -> list[Limb]:
     return limbs
 
 
-def _floater() -> list[Limb]:
-    middle = np.array([0, 0.6, 0])
+def _floater(pose: dict[str, float]) -> list[Limb]:
+    """`jaw` opens the mouth, from 0 to 1."""
+    middle, jaw = np.array([0, 0.6, 0]), pose.get("jaw", 0)
     limbs = [
         _ball("body", middle, 0.45, 0.45, 0.45),
         _ball("eye", middle + np.array([0, 0.14, 0.38]), 0.13, 0.13, 0.11),
-        _ball("jaw", middle + np.array([0, -0.2, 0.3]), 0.24, 0.1, 0.18),
+        _ball("jaw", middle + np.array([0, -0.2 - 0.14 * jaw, 0.3 + 0.03 * jaw]), 0.24, 0.1, 0.18),
     ]
     for name, side in (("l", 1.0), ("r", -1.0)):
         base = middle + np.array([side * 0.26, 0.34, 0])
@@ -219,13 +287,13 @@ def pose_limbs(template: Template, angles: dict[str, float]) -> list[Limb]:
     if template.kind == "quadruped":
         return _quadruped(angles)
     if template.kind == "floater":
-        return _floater()
+        return _floater(angles)
     return _biped(template.build, angles)
 
 
-def _frame(axis: np.ndarray) -> np.ndarray:
+def _frame(axis: np.ndarray, sideways: np.ndarray) -> np.ndarray:
     """Columns: sideways, along the limb, front-to-back."""
-    hint = np.array([1.0, 0, 0]) if abs(axis[0]) < 0.9 else np.array([0, 0, 1.0])
+    hint = sideways if abs(axis @ sideways) < 0.9 else np.array([0, 0, 1.0])
     side = hint - axis * (hint @ axis)
     side /= np.linalg.norm(side)
     return np.stack([side, axis, np.cross(side, axis)], axis=1)
@@ -236,13 +304,15 @@ def to_ellipsoids(limbs: list[Limb]) -> list[Ellipsoid]:
     out: list[Ellipsoid] = []
     for limb in limbs:
         a, b = np.array(limb.a, float), np.array(limb.b, float)
+        side = np.array(limb.side, float)
         length = float(np.linalg.norm(b - a))
         if length < 1e-9:
             radii = np.array([limb.ra[0], limb.length or limb.ra[0], limb.ra[1]])
-            out.append(Ellipsoid(limb.part, a, np.eye(3), radii))
+            out.append(Ellipsoid(limb.part, a, _frame(np.array(limb.up, float), side), radii))
             continue
-        axes = _frame((b - a) / length)
+        side_b = side if limb.side_b is None else np.array(limb.side_b, float)
         for t in np.linspace(0, 1, LIMB_STEPS):
+            axes = _frame((b - a) / length, side * (1 - t) + side_b * t)
             rx, rz = np.array(limb.ra) * (1 - t) + np.array(limb.rb) * t
             out.append(Ellipsoid(limb.part, a + (b - a) * t, axes, np.array([rx, min(rx, rz), rz])))
     ground = min(e.center[1] - half_extent(e)[1] for e in out)

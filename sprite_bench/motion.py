@@ -8,7 +8,15 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from sprite_bench.templates import Ellipsoid, Template, half_extent, pose_limbs, to_ellipsoids
+from sprite_bench.gait import STEPS, quadruped_legs
+from sprite_bench.templates import (
+    TEMPLATES,
+    Ellipsoid,
+    Template,
+    half_extent,
+    pose_limbs,
+    to_ellipsoids,
+)
 
 GRAVITY = 3.2
 CORE = ("torso", "body", "shoulder")
@@ -27,13 +35,22 @@ class Key:
     bleed: float = 0  # blood has been spraying this long
     pool: float = 0  # radius of the blood pool
     torn: bool = False  # wear the wounded paint
+    lift: float = 0  # height off the ground
+    hold: int = 150  # milliseconds this frame should stay on screen
 
 
 @dataclass(frozen=True)
 class Animation:
     keys: tuple[Key, ...]
     rotations: bool = True  # drawn from eight angles; otherwise one frame for all
-    delay: int = 150  # milliseconds a frame shows in the preview
+
+
+# A slow wind-up and a very short strike are what give a blow its weight.
+ATTACK_TIMING = (130, 230, 60, 180, 160)
+
+
+def _walk(poses: dict[str, dict[str, float]]) -> Animation:
+    return Animation(tuple(Key(poses[f"walk{i}"], hold=100) for i in range(1, STEPS + 1)))
 
 
 _BURST = tuple(
@@ -98,9 +115,23 @@ _BIPED = {
 }
 
 _QUADRUPED = {
-    "walk": Animation(tuple(Key({"stride": s}) for s in (24, 8, -24, -8))),
+    "walk": _walk(TEMPLATES["quadruped"].poses),
+    # Crouch, rear up, pounce, bite, recover.
     "attack": Animation(
-        (Key({"stride": -10}, tilt=-24), Key({"stride": 26}, tilt=8), Key({"stride": 10}))
+        tuple(
+            Key({**quadruped_legs(*legs), "neck": neck, "tail": tail}, tilt=tilt, hold=hold)
+            for (legs, neck, tail, tilt), hold in zip(
+                (
+                    ((30, 62, 26, 58), 14, 10, 0),
+                    ((58, 78, 22, 44), -14, -12, -24),
+                    ((62, 14, -34, 6), -10, 8, -8),
+                    ((26, 30, -22, 22), 26, -8, 5),
+                    ((12, 26, 6, 26), 6, 0, 0),
+                ),
+                ATTACK_TIMING,
+                strict=True,
+            )
+        )
     ),
     "pain": Animation((Key({"stride": 12}, tilt=-12, bleed=0.16, torn=True),)),
     "death": Animation(
@@ -121,8 +152,27 @@ _QUADRUPED = {
 }
 
 _FLOATER = {
-    "walk": Animation(tuple(Key(tilt=t) for t in (0, 6, 0, -6))),
-    "attack": Animation((Key(tilt=-16), Key(tilt=18), Key(tilt=6))),
+    "walk": Animation(
+        tuple(
+            Key(
+                tilt=5 * np.cos(at),
+                roll=4 * np.sin(at),
+                lift=0.06 + 0.05 * np.sin(at),
+                hold=110,
+            )
+            for at in np.arange(STEPS) * 2 * np.pi / STEPS
+        )
+    ),
+    "attack": Animation(
+        tuple(
+            Key({"jaw": jaw}, tilt=tilt, lift=lift, hold=hold)
+            for (jaw, tilt, lift), hold in zip(
+                ((0.1, -12, 0.03), (0.5, -26, 0), (1, 6, 0.1), (0.9, 24, 0.08), (0.3, 8, 0.06)),
+                ATTACK_TIMING,
+                strict=True,
+            )
+        )
+    ),
     "pain": Animation((Key(tilt=-22, bleed=0.16, torn=True),)),
     "death": Animation(
         tuple(
@@ -149,11 +199,14 @@ def animations(template: Template) -> dict[str, Animation]:
         return _QUADRUPED
     if template.kind == "floater":
         return _FLOATER
-    poses = template.poses
-    recover = {**poses["stand"], "arm_r": 35, "elbow_r": 12, "hip_l": 12, "hip_r": -10}
     return {
-        "walk": Animation(tuple(Key(poses[f"walk{i}"]) for i in range(1, 5))),
-        "attack": Animation((Key(poses["attack1"]), Key(poses["attack2"]), Key(recover))),
+        "walk": _walk(template.poses),
+        "attack": Animation(
+            tuple(
+                Key(template.poses[f"attack{i}"], hold=hold)
+                for i, hold in enumerate(ATTACK_TIMING, start=1)
+            )
+        ),
         **_BIPED,
     }
 
@@ -246,4 +299,6 @@ def key_shapes(template: Template, key: Key) -> list[Ellipsoid]:
         # Falling carries the body sideways; keep it over the spot it stood on.
         middle = np.mean([e.center for e in shapes], axis=0) * np.array([1, 0, 1])
         shapes = [replace(e, center=e.center - middle) for e in shapes]
+    if key.lift:
+        shapes = [replace(e, center=e.center + np.array([0, key.lift, 0])) for e in shapes]
     return burst(shapes, key.burst) if key.burst else shapes

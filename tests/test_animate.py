@@ -91,10 +91,10 @@ def test_draw_key_bleeds_only_when_told(skins):
 
 def test_draw_animation_gives_frames_by_key_then_angle(skins):
     known = animations(TEMPLATES["humanoid"])
-    walk, ground = draw_animation(Plan(), known["walk"], skins, 0.4)
-    assert [len(turned) for turned in walk] == [8] * 4
-    assert 0 < ground <= walk[0][0].shape[0]
-    assert (walk[0][0] != walk[2][0]).any()
+    attack, ground = draw_animation(Plan(), known["attack"], skins, 0.4)
+    assert [len(turned) for turned in attack] == [8] * 5
+    assert 0 < ground <= attack[0][0].shape[0]
+    assert (attack[0][0] != attack[2][0]).any()
     death, _ = draw_animation(Plan(), known["death"], skins, 0.4)
     assert [len(turned) for turned in death] == [1] * 6
 
@@ -113,6 +113,30 @@ def test_sprites_are_lettered_in_order_and_share_a_palette(skins, tmp_path):
         assert gif.n_frames == 6
 
 
+def test_every_frame_of_every_animation_gets_a_letter():
+    for template in TEMPLATES.values():
+        frames = sum(len(a.keys) for a in animations(template).values())
+        assert frames <= len(animate.LETTERS), template.name
+
+
+def test_preview_and_offsets_keep_each_frame_for_its_own_time(tmp_path):
+    keys = animations(TEMPLATES["humanoid"])["attack"].keys
+    sprites = []
+    for i, key in enumerate(keys):
+        frame = np.zeros((10, 6, 4))
+        frame[i + 1, 2:4] = 1
+        sprites += [Sprite("attack", f"{i}{a}.png", frame, 9, key.hold) for a in range(8)]
+    export_animations(Plan(names=("attack",)), sprites, tmp_path)
+    offsets = json.loads((tmp_path / "sprites/offsets.json").read_text(encoding="utf-8"))
+    assert [offsets[f"{i}0.png"]["ms"] for i in range(5)] == [k.hold for k in keys]
+    with Image.open(tmp_path / "attack.gif") as gif:
+        shown = []
+        for i in range(gif.n_frames):
+            gif.seek(i)
+            shown.append(gif.info["duration"])
+    assert shown == [k.hold for k in keys]
+
+
 def test_preview_shows_several_angles_side_by_side():
     frame = np.zeros((10, 6, 4))
     sprites = [Sprite("pain", f"{i}.png", frame, 9) for i in range(8)]
@@ -124,9 +148,9 @@ def test_preview_shows_several_angles_side_by_side():
 
 def test_run_animate_paints_twice_and_reuses_it_for_every_frame(tmp_path):
     comfy = StubComfy()
-    plan = Plan(names=("walk", "pain"), height=40)
+    plan = Plan(names=("attack", "pain"), height=40)
     sprites = run_animate(plan, Brief("a newt"), tmp_path / "a", comfy)
-    assert len(sprites) == 40
+    assert len(sprites) == 48
     prompts = [job.prompt for job in comfy.jobs]
     assert sum("gore" in p for p in prompts) == 1
     assert len(prompts) <= 3
@@ -137,7 +161,7 @@ def test_run_animate_paints_twice_and_reuses_it_for_every_frame(tmp_path):
         for name in plan.names
         if (group := [s for s in sprites if s.animation == name])
     }
-    assert reds["walk"] < 0.05
+    assert reds["attack"] < 0.05
     assert reds["pain"] > 0.5
     assert (tmp_path / "a" / "index.html").exists()
 

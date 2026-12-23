@@ -16,6 +16,10 @@ from sprite_bench.templates import Ellipsoid
 FLESH = np.array([0.46, 0.05, 0.04])
 # Loose paint this much nearer than the body, in template units, is drawn over it.
 IN_FRONT = 0.05
+# Fingers hang beside the thigh but belong to the hand, so loose paint prefers these parts
+# even when another is nearer by up to this many template units.
+TIPS = ("hand", "foot", "head", "horn")
+TIP_REACH = 0.09
 
 
 @dataclass(frozen=True)
@@ -83,9 +87,14 @@ def _loose(skin: Skin, angle: float) -> tuple[np.ndarray, np.ndarray, np.ndarray
     view, frame = skin.painted[near]
     outside = (frame[..., 3] > 0.5) & ~view.mask
     row, col = np.nonzero(outside)
-    owner = ndimage.distance_transform_edt(~view.mask, return_distances=False, return_indices=True)
-    o_row, o_col = owner[0][outside], owner[1][outside]
     camera = view.camera
+    gap, owner = ndimage.distance_transform_edt(~view.mask, return_indices=True)
+    tips = [i for i, e in enumerate(skin.shapes) if e.part.startswith(TIPS)]
+    at_tip = np.isin(view.shape, tips)
+    if at_tip.any():
+        tip_gap, tip_owner = ndimage.distance_transform_edt(~at_tip, return_indices=True)
+        owner = np.where(tip_gap < gap + TIP_REACH * camera.scale, tip_owner, owner)
+    o_row, o_col = owner[0][outside], owner[1][outside]
     seen = np.stack(
         [
             (col + 0.5 - camera.width / 2) / camera.scale,

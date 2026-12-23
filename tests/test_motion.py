@@ -131,6 +131,26 @@ def test_horns_travel_with_the_head(skin):
     assert away[0] < -5
 
 
+def test_fingers_beside_the_thigh_follow_the_hand(skin):
+    view, frame = skin.painted[90]
+    parts = np.array([e.part for e in skin.shapes])
+    hand = np.isin(view.shape, np.flatnonzero(parts == "hand_l"))
+    rows, cols = np.nonzero(hand)
+    # A finger reaching down from the hand, just in front of the thigh and nearer to it.
+    row = rows.max()
+    thigh = np.flatnonzero(view.mask[row + 3])[0]
+    assert thigh > cols[rows == row].max()
+    fingers = frame.copy()
+    fingers[row - 2 : row + 7, thigh - 4 : thigh] = [0, 1, 0, 1]
+    painted = {**skin.painted, 90: (view, fingers)}
+    raised = key_shapes(HUMAN, Key({**HUMAN.poses["stand"], "arm_l": 80}))
+    camera = Camera(400, view.camera.height, view.camera.scale, view.camera.ground)
+    out = dress(render(raised, camera, 90), raised, Skin(skin.shapes, painted))
+    green = np.argwhere((out[..., 1] > 0.9) & (out[..., 0] < 0.1) & (out[..., 3] > 0))
+    assert len(green)
+    assert green[:, 0].max() < rows.min()
+
+
 def test_paint_that_comes_away_from_the_body_is_dropped(skin):
     view, frame = skin.painted[0]
     stray = frame.copy()
