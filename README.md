@@ -62,6 +62,19 @@ File names are the name, the frame letter, then the angle: 1-8, or 0 for every a
 is not started and the wounds are drawn without AI. Walk and attack poses are in
 `sprite_bench/gait.py`, the rest in `sprite_bench/motion.py`.
 
+## Dashboard
+
+<http://127.0.0.1:8020> shows every model in `runs/`, takes a prompt, and runs what you ask
+for one job at a time, with its stage and output. devkit's dashboard gateway starts it when
+the page is opened. Without the gateway: `uv run sprite-bench dashboard`. Run only one at a
+time, since each would work through the same queue.
+
+- The queue is `runs/queue.json`. Jobs go on after the page is closed, and one cut off by a
+  restart runs again.
+- Each job's output is kept in `logs/jobs/`.
+- Painters that need an image (`-ref`, `import`) are for the command line only.
+- It runs on the PC with the graphics card; other PCs reach it at the same address.
+
 ## ComfyUI
 
 Expected in `~/Tools/ComfyUI` (set `COMFYUI_DIR` to move it), with its own `.venv` holding
