@@ -39,6 +39,7 @@ class View:
     depth: np.ndarray  # view-space z towards the viewer; -inf outside the mask
     normal: np.ndarray  # view-space unit normals
     position: np.ndarray  # object-space surface point under each pixel
+    shape: np.ndarray  # index of the ellipsoid under each pixel; -1 outside the mask
 
 
 def rotation(angle: float) -> np.ndarray:
@@ -62,9 +63,10 @@ def render(shapes: list[Ellipsoid], camera: Camera, angle: float) -> View:
     size = (camera.height, camera.width)
     depth = np.full(size, -np.inf)
     normal = np.zeros((*size, 3))
+    shape = np.full(size, -1)
     xs = (np.arange(camera.width) + 0.5 - camera.width / 2) / camera.scale
     ys = (camera.ground - np.arange(camera.height) - 0.5) / camera.scale
-    for e in shapes:
+    for index, e in enumerate(shapes):
         center, axes = turn @ e.center, turn @ e.axes
         half = np.sqrt(((axes * e.radii) ** 2).sum(axis=1))
         cols = np.flatnonzero(np.abs(xs - center[0]) <= half[0])
@@ -85,10 +87,11 @@ def render(shapes: list[Ellipsoid], camera: Camera, angle: float) -> View:
         outward /= np.linalg.norm(outward, axis=-1, keepdims=True) + 1e-12
         depth[box] = np.where(nearer, z + center[2], depth[box])
         normal[box] = np.where(nearer[..., None], outward, normal[box])
+        shape[box] = np.where(nearer, index, shape[box])
     mask = np.isfinite(depth)
     gx, gy = np.meshgrid(xs, ys)
     seen = np.stack([gx, gy, np.where(mask, depth, 0)], axis=-1)
-    return View(angle, camera, mask, depth, normal, seen @ turn)
+    return View(angle, camera, mask, depth, normal, seen @ turn, shape)
 
 
 def render_all(

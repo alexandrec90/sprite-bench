@@ -147,6 +147,19 @@ def project(source: View, paint: np.ndarray, target: View) -> tuple[np.ndarray, 
     return color, trust
 
 
+def blend(sources: list[tuple[View, np.ndarray]], view: View) -> tuple[np.ndarray, np.ndarray]:
+    """Mix paint from several views, favouring whichever faces each point most squarely.
+
+    Returns the colour and a mask of the pixels that any source could see.
+    """
+    total, weight = np.zeros((*view.mask.shape, 3)), np.zeros(view.mask.shape)
+    for source, paint in sources:
+        color, trust = project(source, paint, view)
+        total += color * (trust**SHARPNESS)[..., None]
+        weight += trust**SHARPNESS
+    return total / np.maximum(weight, 1e-12)[..., None], weight > 0
+
+
 def share_paint(
     views: list[View], frames: list[np.ndarray], authority: tuple[int, ...]
 ) -> tuple[list[np.ndarray], list[np.ndarray]]:
@@ -162,14 +175,9 @@ def share_paint(
         raise ValueError(f"none of the views are at the authority angles {authority}")
     out, holes = [], []
     for view, frame in zip(views, frames, strict=True):
-        total, weight = np.zeros((*view.mask.shape, 3)), np.zeros(view.mask.shape)
-        for source, paint in sources:
-            color, trust = project(source, paint, view)
-            total += color * (trust**SHARPNESS)[..., None]
-            weight += trust**SHARPNESS
-        covered = weight > 0
+        color, covered = blend(sources, view)
         new = frame.copy()
-        new[covered, :3] = total[covered] / weight[covered][:, None]
+        new[covered, :3] = color[covered]
         new[covered, 3] = 1
         out.append(new)
         holes.append(view.mask & ~covered)

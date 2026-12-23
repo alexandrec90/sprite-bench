@@ -1,12 +1,15 @@
-"""Command line: `sprite-bench guide | run | check`."""
+"""Command line: `sprite-bench guide | run | animate | check`."""
 
 import argparse
 import sys
 import time
 from pathlib import Path
 
+from sprite_bench.animate import WOUNDS, Plan, run_animate
 from sprite_bench.bench import CORRECTIONS, Options, make_views, run_bench, write_guides
 from sprite_bench.comfy import Comfy, ComfyError, Settings, missing_files
+from sprite_bench.gore import parse_color
+from sprite_bench.motion import NAMES
 from sprite_bench.painters import PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
 
@@ -34,35 +37,60 @@ def correction_list(text: str) -> tuple[str, ...]:
     return _listing(CORRECTIONS, text)
 
 
+def animation_list(text: str) -> tuple[str, ...]:
+    return _listing(dict.fromkeys(NAMES), text)
+
+
+def _add_painting(sub: argparse.ArgumentParser) -> None:
+    """Options every command that paints shares."""
+    sub.add_argument("--reference", type=Path, help="concept image for the -ref painters")
+    sub.add_argument("--import", dest="imports", type=Path, nargs="+", default=[], metavar="FILE")
+    sub.add_argument("--seed", type=int, default=1)
+    sub.add_argument("--steps", type=int, default=28)
+    sub.add_argument("--control-strength", type=float, default=0.6, help="how hard the guide pulls")
+    sub.add_argument("--control-end", type=float, default=0.6, help="when the guide lets go, 0-1")
+    sub.add_argument("--reference-weight", type=float, default=0.7)
+    sub.add_argument(
+        "--refine", type=float, default=0.45, help="how much import-refined changes, 0-1"
+    )
+    sub.add_argument("--height", type=int, default=64, help="standing height in pixels")
+
+
+def _add_animate(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("--painter", choices=sorted(PAINTERS), default="sdxl-sheet")
+    sub.add_argument("--animations", type=animation_list, default=NAMES, help="comma list or all")
+    sub.add_argument("--colors", type=int, default=48)
+    sub.add_argument("--name", default="MONS", help="start of every sprite file name")
+    sub.add_argument("--wounds", default=WOUNDS, help="how it looks once hurt, in words")
+    sub.add_argument(
+        "--wound-strength", type=float, default=0.55, help="how much the wounds change it, 0-1"
+    )
+    sub.add_argument("--blood", default="960808", help="blood colour, such as 960808 or 2faa20")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sprite-bench", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="say whether ComfyUI and its models are in place")
     guide = commands.add_parser("guide", help="write the guide sheet and a prompt for a chat model")
     run = commands.add_parser("run", help="paint, correct, finish and compare")
-    for sub in (guide, run):
+    animate = commands.add_parser("animate", help="paint once, export every animation")
+    for sub in (guide, run, animate):
         sub.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
-        sub.add_argument("--pose", default="stand")
         sub.add_argument("--subject", default=DEFAULT_SUBJECT, help="what to paint, in words")
         sub.add_argument("--out", type=Path, help="output folder; default runs/<time>")
+    for sub in (guide, run):
+        sub.add_argument("--pose", default="stand")
+    for sub in (run, animate):
+        _add_painting(sub)
     run.add_argument(
         "--painters", type=painter_list, default=tuple(PAINTERS), help="comma list or all"
     )
     run.add_argument(
         "--corrections", type=correction_list, default=tuple(CORRECTIONS), help="comma list or all"
     )
-    run.add_argument("--reference", type=Path, help="concept image for the -ref painters")
-    run.add_argument("--import", dest="imports", type=Path, nargs="+", default=[], metavar="FILE")
-    run.add_argument("--seed", type=int, default=1)
-    run.add_argument("--steps", type=int, default=28)
-    run.add_argument("--control-strength", type=float, default=0.6, help="how hard the guide pulls")
-    run.add_argument("--control-end", type=float, default=0.6, help="when the guide lets go, 0-1")
-    run.add_argument("--reference-weight", type=float, default=0.7)
-    run.add_argument(
-        "--refine", type=float, default=0.45, help="how much import-refined changes, 0-1"
-    )
-    run.add_argument("--height", type=int, default=64, help="sprite height in pixels")
     run.add_argument("--colors", type=int, default=32)
+    _add_animate(animate)
     return parser
 
 
@@ -75,19 +103,11 @@ def _check(settings: Settings) -> int:
     return 1 if missing else 0
 
 
-def _run(args: argparse.Namespace, folder: Path) -> int:
+def _brief(args: argparse.Namespace) -> Brief:
     for path in [*args.imports, *([args.reference] if args.reference else [])]:
         if not path.is_file():
             raise ValueError(f"no such image: {path}")
-    options = Options(
-        template=args.template,
-        pose=args.pose,
-        painters=args.painters,
-        corrections=args.corrections,
-        height=args.height,
-        colors=args.colors,
-    )
-    brief = Brief(
+    return Brief(
         subject=args.subject,
         seed=args.seed,
         steps=args.steps,
@@ -98,12 +118,40 @@ def _run(args: argparse.Namespace, folder: Path) -> int:
         imports=tuple(args.imports),
         refine=args.refine,
     )
-    results = run_bench(options, brief, folder, Comfy(Settings()))
+
+
+def _run(args: argparse.Namespace, folder: Path) -> int:
+    options = Options(
+        template=args.template,
+        pose=args.pose,
+        painters=args.painters,
+        corrections=args.corrections,
+        height=args.height,
+        colors=args.colors,
+    )
+    results = run_bench(options, _brief(args), folder, Comfy(Settings()))
     for r in results:
         detail = r.note or f"mismatch {r.disagreement}, {r.seconds} s"
         print(f"{r.status:8}{r.painter:16}{r.correction:17}{detail}")
     print(f"open {(folder / 'index.html').resolve()}")
     return 1 if any(r.status == "failed" for r in results) else 0
+
+
+def _animate(args: argparse.Namespace, folder: Path) -> int:
+    plan = Plan(
+        template=args.template,
+        painter=args.painter,
+        names=args.animations,
+        height=args.height,
+        colors=args.colors,
+        sprite=args.name,
+        wounds=args.wounds,
+        wound_strength=args.wound_strength,
+        blood=parse_color(args.blood),
+    )
+    sprites = run_animate(plan, _brief(args), folder, Comfy(Settings()))
+    print(f"{len(sprites)} sprites; open {(folder / 'index.html').resolve()}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -116,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             write_guides(make_views(args.template, args.pose), args.subject, folder)
             print(f"wrote {folder.resolve()}")
             return 0
-        return _run(args, folder)
+        return _animate(args, folder) if args.command == "animate" else _run(args, folder)
     except (ComfyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
