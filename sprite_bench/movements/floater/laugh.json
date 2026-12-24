@@ -1,0 +1,10 @@
+{
+  "prompt": "rocks back and laughs with its mouth wide open",
+  "loop": true,
+  "keys": [
+    {"hold": 100, "tilt": -8, "lift": 0.04, "pose": {"jaw": 0.3}},
+    {"hold": 90, "tilt": -20, "lift": 0.12, "roll": 4, "pose": {"jaw": 1}},
+    {"hold": 90, "tilt": -14, "lift": 0.05, "pose": {"jaw": 0.4}},
+    {"hold": 90, "tilt": -20, "lift": 0.12, "roll": -4, "pose": {"jaw": 1}}
+  ]
+}

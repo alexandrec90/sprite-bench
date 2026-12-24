@@ -1,0 +1,12 @@
+{
+  "prompt": "a courteous bow, one arm across the belly and the other held back",
+  "loop": false,
+  "keys": [
+    {"hold": 150, "pose": {"arm_r": 6, "elbow_r": 40, "forearm_r": -25, "arm_l": -12}},
+    {"hold": 120, "pose": {"lean": 16, "nod": 10, "arm_r": 8, "elbow_r": 55, "forearm_r": -50, "arm_l": -28, "arm_spread_l": 24}},
+    {"hold": 120, "pose": {"lean": 36, "nod": 20, "arm_r": 12, "elbow_r": 55, "forearm_r": -65, "arm_l": -45, "arm_spread_l": 34, "shift": -0.06, "hip_r": -10}},
+    {"hold": 700, "pose": {"lean": 52, "nod": 32, "arm_r": 14, "elbow_r": 50, "forearm_r": -70, "arm_l": -58, "arm_spread_l": 40, "shift": -0.1, "hip_r": -16}},
+    {"hold": 130, "pose": {"lean": 32, "nod": 16, "arm_r": 12, "elbow_r": 50, "forearm_r": -55, "arm_l": -36, "arm_spread_l": 28, "shift": -0.05, "hip_r": -8}},
+    {"hold": 150, "pose": {"lean": 10, "nod": 4, "arm_r": 6, "elbow_r": 35, "forearm_r": -25, "arm_l": -12}}
+  ]
+}

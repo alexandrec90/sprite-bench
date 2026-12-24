@@ -1,0 +1,12 @@
+{
+  "prompt": "crouches, then jumps with both arms thrown up",
+  "loop": true,
+  "keys": [
+    {"hold": 140, "pose": {"lean": 14, "arm_l": -30, "arm_r": -30, "elbow_l": 40, "elbow_r": 40, "hip_l": 40, "hip_r": 40, "knee_l": 70, "knee_r": 70, "nod": 8}},
+    {"hold": 80, "pose": {"arm_l": 95, "arm_r": 95, "arm_spread_l": 25, "arm_spread_r": 25, "elbow_l": 40, "elbow_r": 40, "foot_l": -25, "foot_r": -25}},
+    {"hold": 120, "lift": 0.16, "pose": {"lean": -8, "nod": -14, "arm_spread_l": 145, "arm_spread_r": 145, "arm_l": 0, "arm_r": 0, "elbow_l": 0, "elbow_r": 0, "forearm_l": 78, "forearm_r": 78, "hip_l": 14, "hip_r": -6, "knee_l": 34, "knee_r": 26, "foot_l": -35, "foot_r": -35}},
+    {"hold": 120, "lift": 0.2, "pose": {"lean": -10, "nod": -16, "arm_spread_l": 155, "arm_spread_r": 155, "arm_l": 0, "arm_r": 0, "elbow_l": 0, "elbow_r": 0, "forearm_l": 84, "forearm_r": 84, "hip_l": 20, "hip_r": -8, "knee_l": 48, "knee_r": 34, "foot_l": -35, "foot_r": -35}},
+    {"hold": 90, "lift": 0.06, "pose": {"nod": -8, "arm_spread_l": 135, "arm_spread_r": 135, "elbow_l": 0, "elbow_r": 0, "forearm_l": 70, "forearm_r": 70, "foot_l": -20, "foot_r": -20}},
+    {"hold": 130, "pose": {"lean": 8, "arm_spread_l": 80, "arm_spread_r": 80, "elbow_l": 30, "elbow_r": 30, "hip_l": 28, "hip_r": 28, "knee_l": 50, "knee_r": 50}}
+  ]
+}

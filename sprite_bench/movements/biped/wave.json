@@ -1,0 +1,10 @@
+{
+  "prompt": "a friendly wave with the right hand",
+  "loop": true,
+  "keys": [
+    {"hold": 130, "pose": {"arm_spread_r": 88, "elbow_r": 150, "forearm_r": -34, "bend": -3, "nod": -4, "look": 4}},
+    {"hold": 90, "pose": {"arm_spread_r": 92, "elbow_r": 150, "forearm_r": -10, "bend": -4, "nod": -5, "look": 4, "sway": 1}},
+    {"hold": 130, "pose": {"arm_spread_r": 96, "elbow_r": 150, "forearm_r": 22, "bend": -6, "nod": -6, "look": 4, "sway": 2}},
+    {"hold": 90, "pose": {"arm_spread_r": 92, "elbow_r": 150, "forearm_r": -6, "bend": -4, "nod": -5, "look": 4, "sway": 1}}
+  ]
+}

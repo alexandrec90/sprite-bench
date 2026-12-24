@@ -32,6 +32,7 @@ from sprite_bench.dashboard import (
     refused,
     serve,
 )
+from sprite_bench.gestures import save_gesture
 from sprite_bench.library import write_record
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -217,6 +218,26 @@ def test_answers_to_orders(tmp_path):
     assert answer_get(board, "/api/log/other", "localhost")[0] == 404
 
 
+def paint_kept(root):
+    """A finished model whose painting can be used again, and a movement to use it with."""
+    folder = animated(root)
+    write_record(folder, {"kind": "animate", "subject": "a green toad", "template": "brute"})
+    for name in ("whole.png", "torn.png"):
+        Image.new("RGBA", (50, 20), "#4a7a42").save(folder / name)
+    save_gesture({"keys": [{"pose": {"nod": 20}}]}, "biped", "nod-once", root / "runs" / "motions")
+
+
+def test_a_movement_made_here_can_be_ordered_with_an_earlier_painting(tmp_path):
+    paint_kept(tmp_path)
+    board = a_board(tmp_path)
+    order = {"source": "toad", "template": "brute", "animations": ["nod-once"]}
+    assert answer_post(board, "/api/jobs", json.dumps(order).encode())[0] == 400  # not seen yet
+    board.read()
+    assert "nod-once" in board.state()["form"]["motions"]["brute"]
+    assert answer_post(board, "/api/jobs", json.dumps(order).encode())[0] == 200
+    assert board.order({**order, "source": ""})
+
+
 # --- the board
 
 
@@ -293,32 +314,11 @@ def browser() -> str:
     return found
 
 
-@pytest.mark.ci_e2e
-@pytest.mark.dashboard_e2e
-@pytest.mark.parametrize(
-    ("view", "wanted"),
-    [
-        ("models", ["a green toad", "/runs/toad/walk.gif"]),
-        ("model=toad", ["death-frames.png", "Start from these settings", "<dd>flat</dd>"]),
-        ("create", ['value="walk"', "<option>humanoid</option>", 'min="16" max="256"']),
-        ("queue", ["a waiting toad", "stage 2 of 6", "a broken toad", "error: no GPU"]),
-        ("setup", ["sdxl-views-ref", "missing"]),
-    ],
-)
-def test_the_page_draws_each_view(tmp_path, view, wanted):
-    """What the page's own script makes of the data. Leaves a picture in `logs/`."""
-    animated(tmp_path)
-    board = a_board(tmp_path)
-    orders = [{"subject": f"a {w} toad", "painter": "flat"} for w in ("broken", "busy", "waiting")]
-    for order in orders:
-        answer_post(board, "/api/jobs", json.dumps(order).encode())
-    broken, busy, _ = board.queue.jobs
-    broken.status, broken.note = "failed", "error: no GPU"
-    busy.status, busy.stage, busy.started = "running", 1, busy.created
-    board.read()
+def opened(board, view, tmp_path, name) -> str:
+    """The page as the browser leaves it, script and all. Its picture goes to `logs/`."""
     logs = REPO_ROOT / "logs"
     logs.mkdir(exist_ok=True)
-    picture = logs / f"dashboard-{view.split('=')[0]}.png"
+    picture = logs / f"dashboard-{name}.png"
     with served(board) as port:
         command = [
             browser(),
@@ -336,7 +336,71 @@ def test_the_page_draws_each_view(tmp_path, view, wanted):
             )
             if how == "--dump-dom":
                 page = done.stdout.decode("utf-8", errors="replace")
-    shown = page.split("<script>")[0]
+    assert sys.platform != "win32" or picture.is_file()
+    return page.split("<script>")[0]
+
+
+@pytest.mark.ci_e2e
+@pytest.mark.dashboard_e2e
+@pytest.mark.parametrize(
+    ("clicks", "name", "wanted"),
+    [
+        (
+            """document.querySelector('[data-reuse]').click();
+            document.querySelector('input[value="nod-once"]').click();""",
+            "reuse",
+            {"kind": "animate", "source": "toad", "template": "brute", "subject": "a green toad"},
+        ),
+        (
+            """const f = document.getElementById("form"); location.hash = "create";
+            f.querySelector('[value="motion"]').click();
+            f.movement.value = "waves shyly"; f.save_as.value = "wave-shy";""",
+            "motion",
+            {"kind": "motion", "subject": "waves shyly", "save_as": "wave-shy"},
+        ),
+    ],
+)
+def test_the_form_orders_movements(tmp_path, monkeypatch, clicks, name, wanted):
+    """Presses the page's own buttons, and reads what reached the queue."""
+    paint_kept(tmp_path)
+    page = tmp_path / "page.html"
+    script = f"<script>setTimeout(() => {{ {clicks} form.requestSubmit(); }}, 1500);</script>"
+    page.write_text(dashboard.PAGE.read_text(encoding="utf-8") + script, encoding="utf-8")
+    monkeypatch.setattr(dashboard, "PAGE", page)
+    board = a_board(tmp_path)
+    board.read()
+    shown = opened(board, "model=toad", tmp_path, name)
+    assert board.queue.jobs, shown[-3000:]
+    settings = board.queue.jobs[0].settings
+    assert {key: settings.get(key) for key in wanted} == wanted
+    if name == "reuse":
+        assert settings["animations"][-1] == "nod-once"
+        assert "Uses the painting of" in shown
+
+
+@pytest.mark.ci_e2e
+@pytest.mark.dashboard_e2e
+@pytest.mark.parametrize(
+    ("view", "wanted"),
+    [
+        ("models", ["a green toad", "/runs/toad/walk.gif"]),
+        ("model=toad", ["death-frames.png", "Start from these settings", "<dd>flat</dd>"]),
+        ("create", ['value="walk"', 'value="wave"', "<option>humanoid</option>", 'min="16" max="256"']),
+        ("queue", ["a waiting toad", "stage 2 of 6", "a broken toad", "error: no GPU"]),
+        ("setup", ["sdxl-views-ref", "missing"]),
+    ],
+)
+def test_the_page_draws_each_view(tmp_path, view, wanted):
+    """What the page's own script makes of the data. Leaves a picture in `logs/`."""
+    animated(tmp_path)
+    board = a_board(tmp_path)
+    orders = [{"subject": f"a {w} toad", "painter": "flat"} for w in ("broken", "busy", "waiting")]
+    for order in orders:
+        answer_post(board, "/api/jobs", json.dumps(order).encode())
+    broken, busy, _ = board.queue.jobs
+    broken.status, broken.note = "failed", "error: no GPU"
+    busy.status, busy.stage, busy.started = "running", 1, busy.created
+    board.read()
+    shown = opened(board, view, tmp_path, view.split("=")[0])
     assert [w for w in wanted if w not in shown] == [], shown[-3000:]
     assert 'id="problem" role="alert" hidden' in shown
-    assert sys.platform != "win32" or picture.is_file()

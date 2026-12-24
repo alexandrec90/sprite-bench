@@ -1,0 +1,11 @@
+{
+  "prompt": "points ahead with the right arm, the left hand on the hip",
+  "loop": false,
+  "keys": [
+    {"hold": 130, "pose": {"arm_r": 30, "elbow_r": 95, "twist": 12, "arm_spread_l": 34, "elbow_l": 50, "forearm_l": -40}},
+    {"hold": 90, "pose": {"arm_r": 64, "elbow_r": 60, "twist": 0, "lean": 4, "arm_spread_l": 48, "elbow_l": 40, "forearm_l": -70}},
+    {"hold": 600, "pose": {"arm_r": 90, "arm_spread_r": 4, "elbow_r": 0, "twist": -20, "lean": 9, "hip_l": 14, "hip_r": -14, "arm_spread_l": 52, "elbow_l": 30, "forearm_l": -80}},
+    {"hold": 140, "pose": {"arm_r": 96, "arm_spread_r": 4, "elbow_r": 4, "twist": -18, "lean": 7, "nod": 8, "hip_l": 14, "hip_r": -14, "arm_spread_l": 52, "elbow_l": 30, "forearm_l": -80}},
+    {"hold": 150, "pose": {"arm_r": 46, "elbow_r": 50, "twist": -6, "lean": 2, "arm_spread_l": 34, "elbow_l": 34, "forearm_l": -40}}
+  ]
+}

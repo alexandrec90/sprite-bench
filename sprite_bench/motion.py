@@ -43,6 +43,7 @@ class Key:
 class Animation:
     keys: tuple[Key, ...]
     rotations: bool = True  # drawn from eight angles; otherwise one frame for all
+    loop: bool = False  # the last frame leads back into the first
 
 
 # A slow wind-up and a very short strike are what give a blow its weight.
@@ -50,7 +51,8 @@ ATTACK_TIMING = (130, 230, 60, 180, 160)
 
 
 def _walk(poses: dict[str, dict[str, float]]) -> Animation:
-    return Animation(tuple(Key(poses[f"walk{i}"], hold=100) for i in range(1, STEPS + 1)))
+    keys = tuple(Key(poses[f"walk{i}"], hold=100) for i in range(1, STEPS + 1))
+    return Animation(keys, loop=True)
 
 
 _BURST = tuple(
@@ -161,7 +163,8 @@ _FLOATER = {
                 hold=110,
             )
             for at in np.arange(STEPS) * 2 * np.pi / STEPS
-        )
+        ),
+        loop=True,
     ),
     "attack": Animation(
         tuple(

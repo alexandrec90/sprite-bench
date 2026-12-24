@@ -36,6 +36,10 @@ ellipsoids, so each pixel looks its colour up at the same spot on the standing b
 | Hips, chest and head move in the walk and attack | With only the limbs swinging, the body looked stiff |
 | Gashes are drawn after SDXL's wounds | SDXL adds blood but hardly opens the body |
 | Death and gib have one angle | A corpse seen from one side is the genre's convention, and an eighth of the work |
+| Looks and movement are separate prompts | A pose named in the painting prompt gets painted into the standing figure, and a movement kept apart suits every creature with that body |
+| Movements come from Claude as joint angles, not from an image or video model | Drawn frames would bring back the flicker that carrying one painting avoids |
+| Claude is never told what a creature looks like | Monsters trip content filters, often without a reason given; it gets the movement's words and the joints only |
+| Claude is reached through its signed-in command | No API key to keep on this PC |
 | The dashboard runs jobs one at a time, each as its own command | They share one graphics card, and a crash or a cancel then ends only that job |
 
 ## Out of scope for now

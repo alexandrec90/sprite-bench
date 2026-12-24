@@ -124,6 +124,7 @@ pre { background: var(--surface-2); border-radius: 6px; padding: 10px; margin: 1
       <select id="kind" aria-label="Kind of model">
         <option value="">Everything</option>
         <option value="animate">Animated</option>
+        <option value="motion">Movements</option>
         <option value="run">Comparisons</option>
         <option value="guide">Guides</option>
       </select>
@@ -139,36 +140,46 @@ pre { background: var(--surface-2); border-radius: 6px; padding: 10px; margin: 1
         <legend>What to make</legend>
         <div class="checks">
           <label><input type="radio" name="kind" value="animate" checked> An animated creature</label>
+          <label><input type="radio" name="kind" value="motion"> A new movement</label>
           <label><input type="radio" name="kind" value="run"> A comparison of painters</label>
         </div>
       </fieldset>
-      <fieldset>
-        <label class="field">Prompt
+      <input type="hidden" name="source" data-kind="animate">
+      <div class="bar" id="reuse" hidden><span id="reuse-of"></span>
+        <button type="button" id="paint-anew">Paint a new one instead</button></div>
+      <fieldset data-kind="animate run" data-paint>
+        <label class="field">What it looks like
           <textarea name="subject" rows="4" maxlength="1000" required></textarea></label>
       </fieldset>
+      <fieldset data-kind="motion">
+        <label class="field">How it moves
+          <textarea name="movement" rows="3" maxlength="1000" placeholder="waves shyly, then looks away" required></textarea></label>
+        <p class="sub">Claude turns this into poses. Every creature with the same body can then use it.</p>
+      </fieldset>
       <div class="fields">
-        <label class="field">Body <select name="template"></select></label>
-        <label class="field" data-kind="animate">Painter <select name="painter"></select></label>
+        <label class="field" data-kind="motion">Name of the movement <input name="save_as" maxlength="24" pattern="[a-z][a-z0-9\-]*" placeholder="wave-shy" title="Small letters, digits and dashes" required></label>
+        <label class="field" data-paint>Body <select name="template"></select></label>
+        <label class="field" data-kind="animate" data-paint>Painter <select name="painter"></select></label>
         <label class="field">Height in pixels <input type="number" name="height" required></label>
-        <label class="field">Seed <input type="number" name="seed" required></label>
-        <label class="field">Variations <input type="number" name="copies" value="1" min="1" required></label>
+        <label class="field" data-kind="animate run" data-paint>Seed <input type="number" name="seed" required></label>
+        <label class="field" data-kind="animate run" data-paint>Variations <input type="number" name="copies" value="1" min="1" required></label>
       </div>
       <fieldset data-kind="animate"><legend>Animations</legend><div class="checks" id="animations"></div></fieldset>
       <fieldset data-kind="run"><legend>Painters</legend><div class="checks" id="painters"></div></fieldset>
       <fieldset data-kind="run"><legend>Corrections</legend><div class="checks" id="corrections"></div></fieldset>
-      <details>
+      <details data-kind="animate run">
         <summary>More settings</summary>
         <div class="fields">
-          <label class="field">Image model <select name="checkpoint"></select></label>
-          <label class="field">Painting steps <input type="number" name="steps" required></label>
-          <label class="field">Guide strength <input type="number" name="control_strength" step="any" required></label>
-          <label class="field">Guide lets go at <input type="number" name="control_end" step="any" required></label>
+          <label class="field" data-paint>Image model <select name="checkpoint"></select></label>
+          <label class="field" data-paint>Painting steps <input type="number" name="steps" required></label>
+          <label class="field" data-paint>Guide strength <input type="number" name="control_strength" step="any" required></label>
+          <label class="field" data-paint>Guide lets go at <input type="number" name="control_end" step="any" required></label>
           <label class="field">Colours <input type="number" name="colors" required></label>
-          <label class="field" data-kind="animate">Wound strength <input type="number" name="wound_strength" step="any" required></label>
+          <label class="field" data-kind="animate" data-paint>Wound strength <input type="number" name="wound_strength" step="any" required></label>
           <label class="field" data-kind="animate">Blood colour <input type="color" name="blood"></label>
           <label class="field" data-kind="animate">File name start <input name="name" maxlength="8" pattern="[A-Za-z0-9]+" required></label>
         </div>
-        <fieldset data-kind="animate">
+        <fieldset data-kind="animate" data-paint>
           <label class="field">Once hurt <textarea name="wounds" rows="2" maxlength="1000" required></textarea></label>
         </fieldset>
       </details>
@@ -192,7 +203,7 @@ pre { background: var(--surface-2); border-radius: 6px; padding: 10px; margin: 1
 const TOKEN = "{{token}}";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const KIND = {animate: "Animated", run: "Comparison", guide: "Guide"};
+const KIND = {animate: "Animated", motion: "Movement", run: "Comparison", guide: "Guide"};
 const LOOK = {done: "ok", running: "ok", failed: "fail", cancelled: "", queued: ""};
 const form = $("form");
 let state = null, logOf = "", timer = 0;
@@ -235,7 +246,7 @@ const shot = (title, image, link, note = "") => `<div class="card"><div class="b
 function drawModel(id) {
   const m = state.models.find((x) => x.id === id);
   if (!m) { draw("model", `<p class="muted">${state.ready ? "There is no such model." : "Reading models…"}</p>`); return; }
-  const shots = m.kind === "animate"
+  const shots = m.animations
     ? [...m.animations.map((a) => shot(a.name, a.gif, a.frames)), ...m.painted.map((p, i) => shot(i ? "Painted, wounded" : "Painted", p))]
     : m.kind === "run"
       ? m.results.map((r) => shot([r.painter, r.correction].filter(Boolean).join(", "), r.gif, r.large,
@@ -244,9 +255,10 @@ function drawModel(id) {
   const facts = Object.entries(m.settings).filter(([k, v]) => !["kind", "subject"].includes(k) && v !== null && String(v) !== "")
     .map(([k, v]) => `<dt>${esc(k.replaceAll("_", " "))}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`).join("");
   const again = m.settings.kind ? `<button type="button" data-again="${esc(m.id)}">Start from these settings</button>` : "";
+  const more = m.reusable ? `<button type="button" data-reuse="${esc(m.id)}">Animate this painting again</button>` : "";
   draw("model", `<a href="#models">All models</a><h2 style="margin-top:12px">${esc(m.title)}</h2>
     <p class="sub">${KIND[m.kind]} · ${esc(when(m.made))}${m.sprites ? ` · ${m.sprites} sprites` : ""}</p>
-    <div class="bar">${again}${m.page ? `<a href="${esc(m.page)}" target="_blank" rel="noopener">Full report</a>` : ""}</div>
+    <div class="bar">${more}${again}${m.page ? `<a href="${esc(m.page)}" target="_blank" rel="noopener">Full report</a>` : ""}</div>
     <div class="wide">${shots.join("")}</div>
     <dl>${facts}<dt>folder</dt><dd class="mono">${esc(m.folder)}</dd></dl>`);
 }
@@ -259,12 +271,23 @@ function setUpForm() {
   const f = state.form;
   form.template.innerHTML = picks(f.templates);
   form.painter.innerHTML = picks(f.painters);
-  for (const name of ["animations", "painters", "corrections"]) $(name).innerHTML = checks(name, f[name]);
+  for (const name of ["painters", "corrections"]) $(name).innerHTML = checks(name, f[name]);
   for (const [name, [low, high]] of Object.entries(f.limits)) { form[name].min = low; form[name].max = high; }
   form.copies.max = f.copies;
   fill(f.defaults);
 }
+// What this body can do. New movements appear unticked, and ticks already set are kept.
+function drawAnimations() {
+  const f = state.form, html = checks("animations", [...f.animations, ...(f.motions[form.template.value] || [])]);
+  if (drawn.animations === html) return;
+  const boxes = () => [...$("animations").querySelectorAll("input")], before = new Map(boxes().map((b) => [b.value, b.checked]));
+  draw("animations", html);
+  boxes().forEach((b) => { b.checked = before.get(b.value) ?? f.animations.includes(b.value); });
+}
 function fill(settings) {
+  if (settings.template) form.template.value = settings.template;
+  drawAnimations();
+  if (settings.kind === "motion") settings = {...settings, movement: settings.subject, subject: state.form.defaults.subject};
   for (const [name, value] of Object.entries(settings)) {
     if (Array.isArray(value)) form.querySelectorAll(`input[type=checkbox][name="${name}"]`).forEach((box) => { box.checked = value.includes(box.value); });
     else if (name === "blood") form.blood.value = "#" + value;
@@ -279,11 +302,17 @@ function fill(settings) {
 }
 // Fields of the other kind are switched off as well as hidden, so they cannot block sending.
 function showKind() {
-  document.querySelectorAll("[data-kind]").forEach((part) => {
-    const off = part.dataset.kind !== form.kind.value;
-    part.hidden = off;
-    (part.matches("fieldset") ? [part] : part.querySelectorAll("input, select, textarea")).forEach((field) => { field.disabled = off; });
+  const kind = form.kind.value, reuse = kind === "animate" && form.source.value;
+  form.querySelectorAll("[data-kind], [data-paint]").forEach((part) => {
+    const off = "kind" in part.dataset && !part.dataset.kind.split(" ").includes(kind);
+    // With an earlier painting, what describes the painting is settled: sent, but not shown.
+    part.hidden = off || (Boolean(reuse) && "paint" in part.dataset);
+    if (!("kind" in part.dataset)) return;
+    (part.matches("fieldset, input") ? [part] : part.querySelectorAll("input, select, textarea")).forEach((field) => { field.disabled = off; });
   });
+  const from = state && state.models.find((m) => m.id === form.source.value);
+  $("reuse").hidden = !reuse;
+  $("reuse-of").textContent = reuse ? `Uses the painting of “${from ? from.title : reuse}”. Nothing is painted, so it is quick.` : "";
 }
 function request() {
   const body = {}, data = new FormData(form);
@@ -291,12 +320,17 @@ function request() {
     if (["animations", "painters", "corrections"].includes(name)) body[name] = data.getAll(name);
     else body[name] = form.elements[name].type === "number" ? Number(data.get(name)) : data.get(name);
   }
-  for (const name of form.kind.value === "animate" ? ["animations"] : ["painters", "corrections"]) body[name] ??= [];
+  for (const name of {animate: ["animations"], run: ["painters", "corrections"], motion: []}[body.kind]) body[name] ??= [];
+  if (body.kind === "motion") { body.subject = body.movement; delete body.movement; }
   if (body.blood) body.blood = body.blood.slice(1);
   if (!body.checkpoint) delete body.checkpoint;
   return body;
 }
-form.addEventListener("change", (e) => { if (e.target.name === "kind") showKind(); });
+form.addEventListener("change", (e) => {
+  if (e.target.name === "kind") showKind();
+  if (e.target.name === "template") drawAnimations();
+});
+$("paint-anew").addEventListener("click", () => { form.source.value = ""; showKind(); });
 // A bad value in the folded part would stop the form without showing why.
 form.addEventListener("invalid", (e) => { const folded = e.target.closest("details"); if (folded) folded.open = true; }, true);
 form.addEventListener("submit", async (e) => {
@@ -316,7 +350,9 @@ form.addEventListener("submit", async (e) => {
 // --- the queue
 
 const title = (j) => `${j.settings.subject}`;
-const about = (j) => [KIND[j.settings.kind], j.settings.template, j.settings.painter || j.settings.painters.join(", "), "seed " + j.settings.seed].join(" · ");
+const about = (j) => [KIND[j.settings.kind], j.settings.template, j.settings.save_as,
+  j.settings.source ? "earlier painting" : j.settings.painter || (j.settings.painters || []).join(", "),
+  "seed" in j.settings && !j.settings.source ? "seed " + j.settings.seed : ""].filter(Boolean).join(" · ");
 function progressOf(j) {
   if (j.status !== "running") return j.note || "Waiting";
   const at = j.stage < 0 ? "Starting" : `${j.stages[j.stage]}, stage ${j.stage + 1} of ${j.stages.length}`;
@@ -363,8 +399,9 @@ document.addEventListener("click", async (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   if (button.dataset.log) { logOf = logOf === button.dataset.log ? "" : button.dataset.log; showLog(); }
-  if (button.dataset.again) {
-    fill({...state.form.defaults, ...state.models.find((m) => m.id === button.dataset.again).settings});
+  if (button.dataset.again || button.dataset.reuse) {
+    const id = button.dataset.again || button.dataset.reuse;
+    fill({...state.form.defaults, ...state.models.find((m) => m.id === id).settings, source: button.dataset.reuse || ""});
     location.hash = "create";
   }
   if (button.dataset.cancel) {
@@ -421,7 +458,7 @@ async function refresh() {
     if (!reply.ok) throw new Error(`it answered ${reply.status}`);
     const next = await reply.json(), first = !state;
     state = next;
-    if (first) setUpForm();
+    if (first) setUpForm(); else drawAnimations();
     const offered = picks((state.setup && state.setup.checkpoints) || []);
     if (drawn.offered !== offered) { drawn.offered = offered; form.checkpoint.innerHTML = offered; }
     problem(state.error);
