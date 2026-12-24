@@ -37,7 +37,7 @@ build-backend = "setuptools.build_meta"
 where = ["."]
 
 [tool.setuptools.package-data]
-sprite_bench = ["*.html", "movements/*/*.json"]
+sprite_bench = ["*.html", "bodies/*.json", "movements/*/*.json"]
 
 [tool.pytest.ini_options]
 # `testpaths` is what keeps `scripts/hooks/tests/` out of the application suite —
