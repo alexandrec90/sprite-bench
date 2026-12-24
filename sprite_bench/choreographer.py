@@ -9,7 +9,9 @@ import json
 import shutil
 import subprocess
 
-from sprite_bench.gestures import BODY, HOLD, JOINTS, MAX_KEYS, SHIPPED, Joints, read_gesture
+from sprite_bench.gestures import SHIPPED
+from sprite_bench.joints import BODY, HOLD, MAX_KEYS, Joints, joints_of, read_gesture
+from sprite_bench.templates import TEMPLATES
 
 MODEL = "opus"
 TIMEOUT_SECONDS = 300
@@ -28,7 +30,7 @@ def answer_shape(kind: str) -> dict:
     """JSON schema of a gesture. Limits are in the prompt, and `within_limits` enforces them."""
     pose = {
         "type": "object",
-        "properties": _numbers(JOINTS[kind]),
+        "properties": _numbers(joints_of(kind)),
         "additionalProperties": False,
     }
     key = {
@@ -51,16 +53,18 @@ def _listed(joints: Joints) -> str:
 
 def instructions(kind: str) -> str:
     # Shipped examples only: an earlier poor attempt should not teach the next one.
-    examples = "\n\n".join(
-        f"{path.stem}:\n{json.dumps(json.loads(path.read_text(encoding='utf-8')))}"
-        for path in sorted((SHIPPED / kind).glob("*.json"))
-    )
-    return f"""You animate a small game sprite, a {kind}, by posing its joints.
+    known = {p.stem: json.loads(p.read_text("utf-8")) for p in (SHIPPED / kind).glob("*.json")}
+    rig = TEMPLATES[kind].rig if kind in TEMPLATES else None
+    if rig is not None:
+        known["attack"] = TEMPLATES[kind].moves["attack"]
+    examples = "\n\n".join(f"{name}:\n{json.dumps(known[name])}" for name in sorted(known))
+    body = f"{kind} ({rig.about})" if rig is not None else kind
+    return f"""You animate a small game sprite, a {body}, by posing its joints.
 You are given a movement in words. Answer with its key poses, in order.
 
 Joints, for `pose`. Left and right are the creature's own. A joint left out rests as when
 it stands. Angles are degrees unless a line says otherwise, and a positive value does this:
-{_listed(JOINTS[kind])}
+{_listed(joints_of(kind))}
 
 The whole creature, beside `pose`; each is 0 when left out:
 {_listed(BODY)}
@@ -94,7 +98,7 @@ def within_limits(data: dict, kind: str) -> dict:
     keys = []
     for key in data["keys"]:
         body = clamp({n: v for n, v in key.items() if n != "pose"}, limits)
-        keys.append({**body, "pose": clamp(key["pose"], JOINTS[kind])})
+        keys.append({**body, "pose": clamp(key["pose"], joints_of(kind))})
     return {**data, "keys": keys}
 
 
