@@ -26,19 +26,7 @@ listed as skipped.
 | Limbs that look like tubes | lower `--control-strength` or `--control-end` |
 | Another roll of the dice | `--seed 2` |
 
-Templates: `humanoid`, `hunched`, `brute`, `quadruped`, `floater`, `goblin`, `spider`,
-`flying-eye`.
-
-### Custom bodies
-
-A body is a JSON file in `sprite_bench/bodies/`: other proportions of a two-legged body, or
-parts and joints of its own. In Claude Code, `/new-body` writes one from words, looks at it
-from every side and corrects it. `/new-movement` does the same for a movement. Describe only
-the shape or the movement there, never the looks.
-
-```bash
-uv run sprite-bench look --template spider      # draw a bare body and its movements
-```
+Templates: `humanoid`, `hunched`, `brute`, `quadruped`, `floater`.
 
 ## Animate
 
@@ -89,8 +77,8 @@ uv run sprite-bench animate --source runs/<earlier result> --animations walk,att
   name to replace a poor one. It needs the `claude` command, signed in.
 - `--source` uses the painting of an earlier result, so nothing is painted and no graphics
   card is needed. Name every animation the set should hold: letters start from A again.
-- A movement works for every template with the same body: `humanoid`, `hunched`, `brute` and
-  `goblin` share theirs. `spider` and `flying-eye` each need their own.
+- A movement works for every template with the same body: `humanoid`, `hunched` and `brute`
+  share theirs.
 
 | Body | Ready to use |
 | --- | --- |
@@ -100,7 +88,7 @@ uv run sprite-bench animate --source runs/<earlier result> --animations walk,att
 
 Those are JSON files in `sprite_bench/movements/`; new ones go to `runs/motions/`, which git
 ignores. Move a file across to keep it for good. The joints and their limits are in
-`sprite_bench/joints.py`. There are no fingers and no face, so a thumbs-up or a smile
+`sprite_bench/gestures.py`. There are no fingers and no face, so a thumbs-up or a smile
 cannot be shown.
 
 ## Dashboard

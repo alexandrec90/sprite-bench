@@ -40,10 +40,6 @@ ellipsoids, so each pixel looks its colour up at the same spot on the standing b
 | Movements come from Claude as joint angles, not from an image or video model | Drawn frames would bring back the flicker that carrying one painting avoids |
 | Claude is never told what a creature looks like | Monsters trip content filters, often without a reason given; it gets the movement's words and the joints only |
 | Claude is reached through its signed-in command | No API key to keep on this PC |
-| New bodies are data, made through a skill and not the dashboard | They are few, much depends on each, and they need rounds of looking and correcting |
-| Bodies and skill-made movements are kept in the repository | They are for good, and the tests then check every one |
-| A walk is worked out from where the feet should be | Hand-posed legs slide, most of all with eight of them |
-| Loose paint that clearly matches the leg stays off the hand | A trouser edge beside the hand rose with it in a wave |
 | The dashboard runs jobs one at a time, each as its own command | They share one graphics card, and a crash or a cancel then ends only that job |
 
 ## Out of scope for now

@@ -17,9 +17,8 @@ from sprite_bench.choreographer import (
     read_reply,
     within_limits,
 )
-from sprite_bench.joints import joints_of, read_gesture
+from sprite_bench.gestures import JOINTS, read_gesture
 from sprite_bench.library import read_model
-from sprite_bench.templates import TEMPLATES
 
 LOGS = Path(__file__).resolve().parents[1] / "logs"
 ANSWER = {
@@ -49,12 +48,12 @@ def claude(monkeypatch):
     return stub
 
 
-@pytest.mark.parametrize("kind", sorted({t.kind for t in TEMPLATES.values()}))
+@pytest.mark.parametrize("kind", JOINTS)
 def test_claude_is_told_every_joint_and_may_name_no_other(kind):
     pose = answer_shape(kind)["properties"]["keys"]["items"]["properties"]["pose"]
-    assert set(pose["properties"]) == set(joints_of(kind)) and not pose["additionalProperties"]
+    assert set(pose["properties"]) == set(JOINTS[kind]) and not pose["additionalProperties"]
     told = instructions(kind)
-    assert all(f"- {joint}: " in told for joint in joints_of(kind))
+    assert all(f"- {joint}: " in told for joint in JOINTS[kind])
     assert '"keys"' in told  # an example
 
 
