@@ -172,6 +172,6 @@ def test_a_broken_file_is_named_and_harms_no_other(tmp_path):
 
 @pytest.mark.parametrize("name", [*NAMES, "wave", "Wave", "../x", "", "a b", "x" * 25, "a\n"])
 def test_names_that_are_taken_or_unsafe_are_refused(name):
-    with pytest.raises(ValueError, match="movement|exists"):
+    with pytest.raises(ValueError, match=r"movement|exists"):
         check_name(name)
     assert check_name("wave-shy2") == "wave-shy2"
