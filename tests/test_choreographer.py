@@ -74,7 +74,13 @@ def test_the_words_go_in_apart_from_the_options(claude):
 
 @pytest.mark.parametrize(
     "answer",
-    [{}, {"keys": []}, {"keys": ["x"]}, {"keys": [{"hold": 100}]}, {"keys": [{"pose": {"tail": 1}}]}],
+    [
+        {},
+        {"keys": []},
+        {"keys": ["x"]},
+        {"keys": [{"hold": 100}]},
+        {"keys": [{"pose": {"tail": 1}}]},
+    ],
 )
 def test_an_unusable_answer_is_refused(claude, answer):
     claude.out = printed(answer)

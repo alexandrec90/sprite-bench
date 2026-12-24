@@ -155,7 +155,7 @@ def arguments(settings: dict, folder: Path) -> list[str]:
             continue
         if key == "source":  # results lie side by side
             value = folder.parent / value
-        text =",".join(value) if isinstance(value, list) else str(value)
+        text = ",".join(value) if isinstance(value, list) else str(value)
         args.append(f"--{key.replace('_', '-')}={text}")
     return args
 

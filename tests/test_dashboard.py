@@ -385,7 +385,10 @@ def test_the_form_orders_movements(tmp_path, monkeypatch, clicks, name, wanted):
     [
         ("models", ["a green toad", "/runs/toad/walk.gif"]),
         ("model=toad", ["death-frames.png", "Start from these settings", "<dd>flat</dd>"]),
-        ("create", ['value="walk"', 'value="wave"', "<option>humanoid</option>", 'min="16" max="256"']),
+        (
+            "create",
+            ['value="walk"', 'value="wave"', "<option>humanoid</option>", 'min="16" max="256"'],
+        ),
         ("queue", ["a waiting toad", "stage 2 of 6", "a broken toad", "error: no GPU"]),
         ("setup", ["sdxl-views-ref", "missing"]),
     ],
