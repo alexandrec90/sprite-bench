@@ -1,0 +1,17 @@
+{
+  "about": "short two-legged body with a big head, a slight stoop and long thin arms",
+  "like": "humanoid",
+  "weight": 1.2,
+  "build": {
+    "lean": 14,
+    "leg_length": 0.27,
+    "torso": 0.27,
+    "shoulder": 0.2,
+    "chest": [0.18, 0.14],
+    "waist": [0.15, 0.13],
+    "arm_length": 0.3,
+    "arm": 0.055,
+    "leg": 0.075,
+    "head": 0.17
+  }
+}
