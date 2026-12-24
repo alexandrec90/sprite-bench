@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from sprite_bench.gait import STAND
 from sprite_bench.motion import NAMES, Animation, Key, animations
@@ -118,7 +119,8 @@ def _key(where: str, row: object, kind: str) -> Key:
     if unknown:
         raise ValueError(f"{where}: a {kind} has no {', '.join(unknown)}")
     angles = {n: _number(f"{where}, {n}", v, *joints[n][:2]) for n, v in pose.items()}
-    body = {n: _number(f"{where}, {n}", row.get(n, 0), *BODY[n][:2]) for n in BODY}
+    # `Any`: spread into `Key`, a dict of floats would claim to set its bool field too.
+    body: dict[str, Any] = {n: _number(f"{where}, {n}", row.get(n, 0), *BODY[n][:2]) for n in BODY}
     hold = int(_number(f"{where}, hold", row.get("hold", 150), *HOLD))
     # Joints left out rest as they do when it stands.
     rest = STAND if kind == "biped" else {}
