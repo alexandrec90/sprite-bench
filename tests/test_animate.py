@@ -15,13 +15,17 @@ from sprite_bench.animate import (
     draw_key,
     export_animations,
     frame_camera,
+    frame_labels,
     make_sprites,
     preview,
+    read_painting,
     run_animate,
 )
+from sprite_bench.bench import make_views
 from sprite_bench.comfy import Settings
 from sprite_bench.finish import on_backdrop
 from sprite_bench.guides import render, render_all
+from sprite_bench.library import read_record, write_record
 from sprite_bench.motion import NAMES, Key, animations, key_shapes
 from sprite_bench.painters import Brief, paint_flat
 from sprite_bench.skin import make_skin
@@ -113,10 +117,58 @@ def test_sprites_are_lettered_in_order_and_share_a_palette(skins, tmp_path):
         assert gif.n_frames == 6
 
 
-def test_every_frame_of_every_animation_gets_a_letter():
+def test_the_built_in_set_keeps_one_letter_and_a_bigger_one_gets_two():
     for template in TEMPLATES.values():
         frames = sum(len(a.keys) for a in animations(template).values())
-        assert frames <= len(animate.LETTERS), template.name
+        assert {len(label) for label in frame_labels(frames)} == {1}, template.name
+    labels = frame_labels(60)
+    assert labels[:2] == ["AA", "AB"] and labels[26] == "BA"
+    assert len(set(labels)) == 60 and {len(label) for label in labels} == {2}
+    with pytest.raises(ValueError, match="too many"):
+        frame_labels(677)
+
+
+def test_a_gesture_joins_the_whole_built_in_set(skins, tmp_path):
+    plan = Plan(names=(*NAMES, "wave"))
+    sprites = make_sprites(plan, skins, 0.2)
+    assert sprites[0].file == "MONSAA1.png" and sprites[-1].file == "MONSBD8.png"
+    export_animations(plan, sprites, tmp_path)
+    offsets = json.loads((tmp_path / "sprites/offsets.json").read_text(encoding="utf-8"))
+    assert offsets["MONSBD8.png"]["animation"] == "wave" and offsets["MONSBD8.png"]["loop"]
+    assert not offsets["MONSAI1.png"]["loop"]  # the attack
+    assert (tmp_path / "wave.gif").is_file()
+
+
+def test_an_unknown_animation_is_refused_before_painting(tmp_path):
+    comfy = StubComfy()
+    with pytest.raises(ValueError, match="no animation 'dance'"):
+        run_animate(Plan(names=("walk", "dance")), Brief("x"), tmp_path / "a", comfy)
+    assert comfy.jobs == [] and not (tmp_path / "a").exists()
+
+
+def test_an_earlier_painting_is_used_again_without_painting(tmp_path, capsys):
+    comfy = StubComfy()
+    first, second = tmp_path / "a", tmp_path / "b"
+    run_animate(Plan(names=("pain",), height=40), Brief("a newt"), first, comfy)
+    write_record(first, {"subject": "a newt", "template": "humanoid", "seed": 9})
+    asked = len(comfy.jobs)
+    capsys.readouterr()
+    command = ["animate", "--source", str(first), "--animations", "wave", "--height", "40"]
+    assert cli.main([*command, "--template", "floater", "--out", str(second)]) == 0
+    assert "painting ..." not in capsys.readouterr().out and len(comfy.jobs) == asked
+    for name in ("whole.png", "torn.png"):
+        assert (second / name).read_bytes() == (first / name).read_bytes()
+    record = read_record(second)
+    assert (record["subject"], record["template"], record["seed"]) == ("a newt", "humanoid", 9)
+
+
+def test_a_painting_that_does_not_fit_is_refused(tmp_path):
+    views = make_views("humanoid", "stand")
+    with pytest.raises(ValueError, match="missing"):
+        read_painting(tmp_path, views)
+    Image.new("RGBA", (10, 10)).save(tmp_path / "whole.png")
+    with pytest.raises(ValueError, match="another body"):
+        read_painting(tmp_path, views)
 
 
 def test_preview_and_offsets_keep_each_frame_for_its_own_time(tmp_path):

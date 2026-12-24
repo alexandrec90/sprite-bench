@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from sprite_bench.motion import NAMES
+from sprite_bench.templates import TEMPLATES
 
 RECORD = "run.json"
 
@@ -26,6 +27,12 @@ def _json(path: Path, kind: type) -> object:
     except (OSError, ValueError):
         return kind()
     return found if isinstance(found, kind) else kind()
+
+
+def read_record(folder: Path) -> dict:
+    """What was asked for, or nothing for a result made before records were kept."""
+    found = _json(folder / RECORD, dict)
+    return found if isinstance(found, dict) else {}
 
 
 def image_url(runs: Path, path: Path) -> str:
@@ -102,9 +109,27 @@ def _compared(runs: Path, folder: Path, rows: list) -> dict:
     }
 
 
+def _animation_names(folder: Path) -> list[str]:
+    """The built-in animations it has in their usual order, then the custom ones."""
+    found = {path.stem for path in folder.glob("*.gif")}
+    return [n for n in NAMES if n in found] + sorted(found.difference(NAMES))
+
+
+def _label(kind: str, painted: int, settings: dict) -> dict:
+    """Whether it is only the preview of a movement, and whether its painting can be reused."""
+    if kind != "animate":
+        return {"kind": kind, "reusable": False}
+    preview = settings.get("kind") == "motion"
+    known = settings.get("template") in TEMPLATES
+    return {
+        "kind": "motion" if preview else "animate",
+        "reusable": painted == 2 and known and not preview,
+    }
+
+
 def read_model(runs: Path, folder: Path) -> dict | None:
     """One result folder as the page shows it, or None when there is nothing to see yet."""
-    names = [name for name in NAMES if (folder / f"{name}.gif").is_file()]
+    names = _animation_names(folder)
     rows = _json(folder / "results.json", list)
     guide = image_url(runs, folder / "guide.png")
     if names:
@@ -115,11 +140,12 @@ def read_model(runs: Path, folder: Path) -> dict | None:
         model = {"kind": "guide", "made": _made(folder / "guide.png"), "cover": guide}
     else:
         return None
-    settings = _json(folder / RECORD, dict)
-    subject = settings.get("subject") if isinstance(settings, dict) else None
+    settings = read_record(folder)
+    subject = settings.get("subject")
     title = subject or (_heading(folder) if model["kind"] == "run" else "") or folder.name
     return {
         **model,
+        **_label(model["kind"], len(model.get("painted", ())), settings),
         "id": folder.name,
         "title": str(title),
         "settings": settings,

@@ -18,9 +18,10 @@ from sprite_bench.comfy import Comfy, ComfyError, running
 from sprite_bench.correct import align, to_image
 from sprite_bench.cutout import cut_out
 from sprite_bench.finish import on_backdrop, share_palette, shrink
+from sprite_bench.gestures import find_animations
 from sprite_bench.gore import RED, add_blood, sources
 from sprite_bench.guides import Camera, View, render
-from sprite_bench.motion import NAMES, Animation, Key, animations, key_shapes
+from sprite_bench.motion import NAMES, Animation, Key, key_shapes
 from sprite_bench.painters import PAINTERS, Brief, repaint
 from sprite_bench.skin import Skin, dress, make_skin, wound
 from sprite_bench.templates import TEMPLATES, Ellipsoid, half_extent
@@ -49,6 +50,7 @@ class Plan:
     wounds: str = WOUNDS
     wound_strength: float = 0.55
     blood: tuple[int, int, int] = RED
+    source: Path | None = None  # an earlier result whose painting to use again
 
 
 @dataclass(frozen=True)
@@ -132,10 +134,19 @@ def draw_animation(
     return out, round(camera.ground * factor)
 
 
+def frame_labels(count: int) -> list[str]:
+    """A to Z, or AA to ZZ for every frame of a set too big for one letter."""
+    if count <= len(LETTERS):
+        return list(LETTERS[:count])
+    if count > len(LETTERS) ** 2:
+        raise ValueError(f"{count} frames are too many for one set; ask for fewer animations")
+    return [a + b for a in LETTERS for b in LETTERS][:count]
+
+
 def make_sprites(plan: Plan, skins: tuple[Skin, Skin], factor: float) -> list[Sprite]:
-    known = animations(TEMPLATES[plan.template])
+    known = find_animations(TEMPLATES[plan.template], plan.names)
     sprites: list[Sprite] = []
-    letters = iter(LETTERS)
+    letters = iter(frame_labels(sum(len(known[name].keys) for name in plan.names)))
     for name in plan.names:
         print(f"{name} ...", flush=True)
         frames, ground = draw_animation(plan, known[name], skins, factor)
@@ -161,7 +172,7 @@ def preview(sprites: list[Sprite], animation: Animation) -> list[Image.Image]:
 
 
 def export_animations(plan: Plan, sprites: list[Sprite], folder: Path) -> None:
-    known = animations(TEMPLATES[plan.template])
+    known = find_animations(TEMPLATES[plan.template], plan.names)
     (folder / "sprites").mkdir(parents=True, exist_ok=True)
     offsets = {}
     for s in sprites:
@@ -171,6 +182,7 @@ def export_animations(plan: Plan, sprites: list[Sprite], folder: Path) -> None:
             "x": s.frame.shape[1] // 2,
             "y": s.ground,
             "ms": s.hold,
+            "loop": known[s.animation].loop,
         }
     text = json.dumps(offsets, indent=2) + "\n"
     (folder / "sprites" / "offsets.json").write_text(text, encoding="utf-8")
@@ -212,9 +224,25 @@ def _standing_height(views: list[View]) -> int:
     return max(int(np.ptp(np.flatnonzero(v.mask.any(axis=1)))) + 1 for v in views)
 
 
-def run_animate(plan: Plan, brief: Brief, folder: Path, comfy: Comfy | None) -> list[Sprite]:
-    views = make_views(plan.template, "stand")
-    folder.mkdir(parents=True, exist_ok=True)
+def read_painting(folder: Path, views: list[View]) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """The creature whole and wounded, as an earlier run painted it."""
+    height, width = views[0].mask.shape
+    found = []
+    for name in ("whole.png", "torn.png"):
+        path = folder / name
+        if not path.is_file():
+            raise ValueError(f"no painting to use again: {path} is missing")
+        with Image.open(path) as image:
+            strip = np.asarray(image.convert("RGBA")) / 255
+        if strip.shape[:2] != (height, width * len(views)):
+            raise ValueError(f"{path} was painted on another body, or by another version")
+        found.append(np.split(strip, len(views), axis=1))
+    return found[0], found[1]
+
+
+def _paint(
+    plan: Plan, brief: Brief, folder: Path, comfy: Comfy | None, views: list[View]
+) -> tuple[list[np.ndarray], list[np.ndarray]]:
     options = Options(template=plan.template, painters=(plan.painter,))
     session = Session(options, brief, folder, views)
     with contextlib.ExitStack() as stack:
@@ -225,6 +253,19 @@ def run_animate(plan: Plan, brief: Brief, folder: Path, comfy: Comfy | None) -> 
         if session.comfy is not None:
             print("wounding ...", flush=True)
             torn = _wounded(session, whole, plan)
+    return whole, torn
+
+
+def run_animate(plan: Plan, brief: Brief, folder: Path, comfy: Comfy | None) -> list[Sprite]:
+    # A misspelt or broken movement should be known before minutes of painting, not after.
+    known = find_animations(TEMPLATES[plan.template], plan.names)
+    frame_labels(sum(len(a.keys) for a in known.values()))
+    views = make_views(plan.template, "stand")
+    folder.mkdir(parents=True, exist_ok=True)
+    if plan.source is None:
+        whole, torn = _paint(plan, brief, folder, comfy, views)
+    else:
+        whole, torn = read_painting(plan.source, views)
     to_image(np.concatenate(whole, axis=1)).save(folder / "whole.png")
     to_image(np.concatenate(torn, axis=1)).save(folder / "torn.png")
     shapes = key_shapes(TEMPLATES[plan.template], Key())

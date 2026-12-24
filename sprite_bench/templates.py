@@ -156,8 +156,9 @@ def _arm(build: Build, pose: dict[str, float], name: str, root: np.ndarray) -> l
     spread = pose.get(f"arm_spread_{name}", pose.get("arm_spread", 0))
     elbow = shoulder + turn @ _swing(pitch, spread, side) * build.arm_length
     bent = pitch + pose.get(f"elbow_{name}", 0)
-    wrist = elbow + turn @ _swing(bent, spread / 2, side) * build.arm_length
-    hand = wrist + turn @ _swing(bent, 0, side) * 0.06
+    out = pose.get(f"forearm_{name}", 0)
+    wrist = elbow + turn @ _swing(bent, spread / 2 + out, side) * build.arm_length
+    hand = wrist + turn @ _swing(bent, out, side) * 0.06
     x = _point(turn[:, 0])
     return [
         _tube(f"shoulder_{name}", root, shoulder, 0.1, build.arm * 1.25, x),

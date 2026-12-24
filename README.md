@@ -36,8 +36,8 @@ uv run sprite-bench animate --subject "..." --height 96
 
 Paints the creature standing and once more wounded, then carries both paintings through
 every frame. `index.html` previews the result; `sprites/` holds the PNGs and
-`offsets.json`, which says where each one touches the ground and how long to show it
-(`ms`). Keep those times: a slow wind-up and a very short strike give the attack its weight.
+`offsets.json`, which says where each one touches the ground, how long to show it (`ms`)
+and whether its animation repeats (`loop`). Keep those times: a slow wind-up and a very short strike give the attack its weight.
 
 | Animation | Frames | Angles | Letters |
 | --- | --- | --- | --- |
@@ -48,6 +48,7 @@ every frame. `index.html` previews the result; `sprites/` holds the PNGs and
 | `gib` | 6 | 1 | U-Z |
 
 Letters run in the order the animations are asked for, so they shift if you leave some out.
+A set of more than 26 frames uses two letters for every frame, `AA`, `AB` and so on.
 File names are the name, the frame letter, then the angle: 1-8, or 0 for every angle.
 
 | To change | Add |
@@ -62,6 +63,34 @@ File names are the name, the frame letter, then the angle: 1-8, or 0 for every a
 is not started and the wounds are drawn without AI. Walk and attack poses are in
 `sprite_bench/gait.py`, the rest in `sprite_bench/motion.py`.
 
+### Custom movements
+
+What a creature looks like and how it moves are separate prompts. SDXL paints the first;
+Claude turns the second into joint angles, and no image model sees it.
+
+```bash
+uv run sprite-bench motion --subject "waves shyly, then looks away" --save-as wave-shy
+uv run sprite-bench animate --source runs/<earlier result> --animations walk,attack,wave-shy
+```
+
+- `motion` saves the movement and previews it on a plain body. Run it again with the same
+  name to replace a poor one. It needs the `claude` command, signed in.
+- `--source` uses the painting of an earlier result, so nothing is painted and no graphics
+  card is needed. Name every animation the set should hold: letters start from A again.
+- A movement works for every template with the same body: `humanoid`, `hunched` and `brute`
+  share theirs.
+
+| Body | Ready to use |
+| --- | --- |
+| two-legged | `wave`, `cheer`, `bow`, `point` |
+| `quadruped` | `wag` |
+| `floater` | `laugh` |
+
+Those are JSON files in `sprite_bench/movements/`; new ones go to `runs/motions/`, which git
+ignores. Move a file across to keep it for good. The joints and their limits are in
+`sprite_bench/gestures.py`. There are no fingers and no face, so a thumbs-up or a smile
+cannot be shown.
+
 ## Dashboard
 
 <http://127.0.0.1:8020> shows every model in `runs/`, takes a prompt, and runs what you ask
@@ -72,6 +101,8 @@ time, since each would work through the same queue.
 - The queue is `runs/queue.json`. Jobs go on after the page is closed, and one cut off by a
   restart runs again.
 - Each job's output is kept in `logs/jobs/`.
+- **Create > A new movement** takes a movement in words. **Animate this painting again**, on a
+  model's page, gives that model more movements without repainting it.
 - Painters that need an image (`-ref`, `import`) are for the command line only.
 - It runs on the PC with the graphics card; other PCs reach it at the same address.
 

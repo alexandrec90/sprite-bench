@@ -24,6 +24,7 @@ from urllib.parse import unquote
 
 from sprite_bench.comfy import MODEL_FILES, Settings, missing_files
 from sprite_bench.form import BadRequest, options, read_request
+from sprite_bench.gestures import gestures_by_template
 from sprite_bench.jobs import Queue
 from sprite_bench.library import read_library
 from sprite_bench.painters import PAINTERS
@@ -36,6 +37,7 @@ PAGE = Path(__file__).with_name("dashboard.html")
 READ_SECONDS = 5.0
 AWAKE_SECONDS = 240.0
 MAX_BODY = 64_000
+MAX_DRAIN = 1_000_000
 TYPES = {
     ".png": "image/png",
     ".gif": "image/gif",
@@ -101,7 +103,7 @@ class Board:
         self.stopping = False
         self.pinged = time.monotonic()
         # Replaced whole, never changed in place, so a request needs no lock to read it.
-        self.seen: dict = {"ready": False, "error": "", "models": [], "setup": None}
+        self.seen: dict = {"ready": False, "error": "", "models": [], "setup": None, "motions": {}}
 
     def start(self) -> None:
         self.queue.start()
@@ -122,10 +124,17 @@ class Board:
     def read(self) -> None:
         try:
             models, setup = self.library(self.runs), self.setup()
+            motions = gestures_by_template(self.runs / "motions")
         except (OSError, ValueError) as error:
             self.seen = {**self.seen, "ready": True, "error": f"cannot read the models: {error}"}
             return
-        self.seen = {"ready": True, "error": "", "models": models, "setup": setup}
+        self.seen = {
+            "ready": True,
+            "error": "",
+            "models": models,
+            "setup": setup,
+            "motions": motions,
+        }
 
     def stay_awake(self) -> None:
         due = time.monotonic() - self.pinged >= AWAKE_SECONDS
@@ -134,10 +143,15 @@ class Board:
             ping(self.public_port)
 
     def state(self) -> dict:
-        return {**self.seen, "jobs": self.queue.snapshot(), "form": options()}
+        seen = self.seen
+        return {**seen, "jobs": self.queue.snapshot(), "form": options(seen["motions"])}
 
-    def checkpoints(self) -> tuple[str, ...]:
-        return tuple((self.seen["setup"] or {}).get("checkpoints", ()))
+    def order(self, asked: object) -> list[str]:
+        """Queue what the page asks for, if what was last seen allows it."""
+        seen = self.seen
+        checkpoints = tuple((seen["setup"] or {}).get("checkpoints", ()))
+        sources = [m["id"] for m in seen["models"] if m.get("reusable")]
+        return self.queue.add(read_request(asked, checkpoints, seen["motions"], sources))
 
 
 def refused(headers: Mapping[str, str], token: str) -> str:
@@ -197,7 +211,7 @@ def answer_post(board: Board, path: str, body: bytes) -> Answer:
     try:
         asked = json.loads(body)
         if path == "/api/jobs":
-            return _json(200, {"ids": board.queue.add(read_request(asked, board.checkpoints()))})
+            return _json(200, {"ids": board.order(asked)})
         if path == "/api/cancel":
             job = asked.get("id") if isinstance(asked, dict) else None
             if isinstance(job, str) and board.queue.cancel(job):
@@ -220,15 +234,18 @@ def make_handler(board: Board) -> type[BaseHTTPRequestHandler]:
             self._send(answer)
 
         def do_POST(self) -> None:
+            length = self.headers.get("content-length", "")
+            size = int(length) if length.isdecimal() else 0
+            # Read before refusing too: closing on unread bytes resets the connection on
+            # Windows, and the sender may never see the answer.
+            body = self.rfile.read(min(size, MAX_DRAIN))
             why = refused({k.lower(): v for k, v in self.headers.items()}, board.token)
             if why:
                 self._send(_json(403, {"error": why}))
-                return
-            length = self.headers.get("content-length", "")
-            if not length.isdecimal() or int(length) > MAX_BODY:
+            elif not length.isdecimal() or size > MAX_BODY:
                 self._send(_json(413, {"error": "the request is too long"}))
-                return
-            self._send(answer_post(board, self.path, self.rfile.read(int(length))))
+            else:
+                self._send(answer_post(board, self.path, body))
 
         def _send(self, answer: Answer) -> None:
             status, content_type, body = answer

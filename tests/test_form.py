@@ -63,6 +63,38 @@ def test_a_bad_request_says_what_is_wrong(body, said):
         read_request(body, ("a.safetensors",))
 
 
+def test_a_movement_becomes_a_command_the_cli_takes():
+    body = {"kind": "motion", "subject": "-- waves\nshyly", "save_as": "wave-shy", "copies": 3}
+    (job,) = read_request(body, ("a.safetensors",))
+    args = vars(cli.build_parser().parse_args(arguments(job, Path("runs/x"))))
+    assert args["command"] == "motion" and args["subject"] == "-- waves shyly"
+    assert (args["save_as"], args["template"], args["height"]) == ("wave-shy", "humanoid", 96)
+    assert stages(job) == ["writing", "painting", "wave-shy"]
+    for wrong, said in (({"save_as": "walk"}, "exists"), ({"subject": ""}, "subject is empty")):
+        with pytest.raises(BadRequest, match=said):
+            read_request({**body, **wrong}, ())
+
+
+def test_custom_movements_go_only_with_their_body():
+    motions = {"humanoid": ["wave"], "floater": []}
+    (job,) = read_request({"animations": ["wave", "walk"]}, (), motions)
+    assert job["animations"] == ["walk", "wave"]
+    with pytest.raises(BadRequest, match="may only hold"):
+        read_request({"animations": ["wave"], "template": "floater"}, (), motions)
+    assert options(motions)["motions"] == motions
+
+
+def test_an_earlier_painting_is_named_by_its_result_and_drawn_once():
+    body = {"source": "toad", "animations": ["walk"], "copies": 3}
+    (job,) = read_request(body, (), None, ["toad"])
+    args = cli.build_parser().parse_args(arguments(job, Path("runs/x")))
+    assert args.source == Path("runs/toad") and stages(job) == ["walk"]
+    with pytest.raises(BadRequest, match="source"):
+        read_request({**body, "source": "../toad"}, (), None, ["toad"])
+    (job,) = read_request({**body, "source": "", "copies": 1}, ())
+    assert "source" not in job
+
+
 def test_the_forms_own_defaults_are_accepted():
     form = options()
     (job,) = read_request({"kind": "animate", **form["defaults"]}, ())

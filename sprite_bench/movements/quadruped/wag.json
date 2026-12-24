@@ -1,0 +1,12 @@
+{
+  "prompt": "wags its tail happily, its rear swaying along",
+  "loop": true,
+  "keys": [
+    {"hold": 90, "pose": {"tail": 60, "spine": 7, "neck": -8, "hip_tilt": 3}},
+    {"hold": 70, "pose": {"tail": 20, "spine": 2, "neck": -11}},
+    {"hold": 70, "pose": {"tail": -25, "spine": -3, "neck": -11}},
+    {"hold": 90, "pose": {"tail": -60, "spine": -7, "neck": -8, "hip_tilt": -3}},
+    {"hold": 70, "pose": {"tail": -20, "spine": -2, "neck": -11}},
+    {"hold": 70, "pose": {"tail": 25, "spine": 3, "neck": -11}}
+  ]
+}

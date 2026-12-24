@@ -1,4 +1,4 @@
-"""Command line: `sprite-bench guide | run | animate | check | dashboard`."""
+"""Command line: `sprite-bench guide | run | animate | motion | check | dashboard`."""
 
 import argparse
 import sys
@@ -7,10 +7,12 @@ from pathlib import Path
 
 from sprite_bench.animate import WOUNDS, Plan, run_animate
 from sprite_bench.bench import CORRECTIONS, Options, make_views, run_bench, write_guides
+from sprite_bench.choreographer import MODEL, compose
 from sprite_bench.comfy import Comfy, ComfyError, Settings, missing_files
 from sprite_bench.dashboard import serve
+from sprite_bench.gestures import check_name, save_gesture
 from sprite_bench.gore import parse_color
-from sprite_bench.library import write_record
+from sprite_bench.library import read_record, write_record
 from sprite_bench.motion import NAMES
 from sprite_bench.painters import DEFAULT_SUBJECT, PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
@@ -35,7 +37,23 @@ def correction_list(text: str) -> tuple[str, ...]:
 
 
 def animation_list(text: str) -> tuple[str, ...]:
-    return _listing(dict.fromkeys(NAMES), text)
+    """Which names exist depends on the body, so `run_animate` is what checks them."""
+    return NAMES if text == "all" else tuple(dict.fromkeys(text.split(",")))
+
+
+# What an animated result's record says of its painting, taken over with the painting.
+PAINTING = (
+    "subject",
+    "template",
+    "painter",
+    "seed",
+    "steps",
+    "control_strength",
+    "control_end",
+    "wounds",
+    "wound_strength",
+    "checkpoint",
+)
 
 
 def _add_painting(sub: argparse.ArgumentParser) -> None:
@@ -55,7 +73,15 @@ def _add_painting(sub: argparse.ArgumentParser) -> None:
 
 def _add_animate(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--painter", choices=sorted(PAINTERS), default="sdxl-sheet")
-    sub.add_argument("--animations", type=animation_list, default=NAMES, help="comma list or all")
+    sub.add_argument(
+        "--animations",
+        type=animation_list,
+        default=NAMES,
+        help=f"comma list of movements; all means {', '.join(NAMES)}",
+    )
+    sub.add_argument(
+        "--source", type=Path, metavar="FOLDER", help="use the painting of this earlier result"
+    )
     sub.add_argument("--colors", type=int, default=48)
     sub.add_argument("--name", default="MONS", help="start of every sprite file name")
     sub.add_argument("--wounds", default=WOUNDS, help="how it looks once hurt, in words")
@@ -93,6 +119,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--colors", type=int, default=32)
     _add_animate(animate)
+    motion = commands.add_parser("motion", help="turn words into a new movement, and preview it")
+    motion.add_argument("--subject", required=True, help="the movement, in words")
+    motion.add_argument("--save-as", required=True, help="its name, for --animations")
+    motion.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
+    motion.add_argument("--height", type=int, default=96, help="standing height of the preview")
+    motion.add_argument("--model", default=MODEL, help="which Claude writes it")
+    motion.add_argument("--out", type=Path, help="preview folder; default runs/<time>")
     return parser
 
 
@@ -124,8 +157,9 @@ def _brief(args: argparse.Namespace) -> Brief:
 
 def _record(args: argparse.Namespace, folder: Path) -> None:
     settings = {k: v for k, v in vars(args).items() if k not in ("command", "out")}
-    painting = {"checkpoint": Settings().checkpoint} if args.command != "guide" else {}
-    write_record(folder, {"kind": args.command, **settings, **painting})
+    paints = args.command in ("run", "animate")
+    painting = {"checkpoint": Settings().checkpoint} if paints else {}
+    write_record(folder, {"kind": args.command, **painting, **settings})
 
 
 def _run(args: argparse.Namespace, folder: Path) -> int:
@@ -147,7 +181,31 @@ def _run(args: argparse.Namespace, folder: Path) -> int:
     return 1 if any(r.status == "failed" for r in results) else 0
 
 
+def _take_over(args: argparse.Namespace) -> None:
+    """With `--source`, say of the painting what its own record says."""
+    record = read_record(args.source)
+    for name in PAINTING:
+        if name in record:
+            setattr(args, name, record[name])
+    if args.template not in TEMPLATES:
+        raise ValueError(f"{args.source} was painted on an unknown body, {args.template!r}")
+
+
+def _motion(args: argparse.Namespace, folder: Path) -> int:
+    check_name(args.save_as)
+    kind = TEMPLATES[args.template].kind
+    print("writing ...", flush=True)
+    path = save_gesture(compose(args.subject, kind, args.model), kind, args.save_as)
+    _record(args, folder)
+    plan = Plan(args.template, "flat", (args.save_as,), args.height)
+    run_animate(plan, Brief(args.subject), folder, None)
+    print(f"saved {path.resolve()}; preview {(folder / 'index.html').resolve()}")
+    return 0
+
+
 def _animate(args: argparse.Namespace, folder: Path) -> int:
+    if args.source is not None:
+        _take_over(args)
     plan = Plan(
         template=args.template,
         painter=args.painter,
@@ -158,6 +216,7 @@ def _animate(args: argparse.Namespace, folder: Path) -> int:
         wounds=args.wounds,
         wound_strength=args.wound_strength,
         blood=parse_color(args.blood),
+        source=args.source,
     )
     brief = _brief(args)
     _record(args, folder)
@@ -180,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
             _record(args, folder)
             print(f"wrote {folder.resolve()}")
             return 0
-        return _animate(args, folder) if args.command == "animate" else _run(args, folder)
+        return {"animate": _animate, "motion": _motion, "run": _run}[args.command](args, folder)
     except (ComfyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
