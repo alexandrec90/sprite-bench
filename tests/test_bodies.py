@@ -46,7 +46,9 @@ BUG = {
     "animations": {
         "walk": {
             "stride": 0.3,
-            "legs": [{"foot": "leg_end", "joints": ["swing", "bend"], "height": 0.1, "lands": [0, 4]}],
+            "legs": [
+                {"foot": "leg_end", "joints": ["swing", "bend"], "height": 0.1, "lands": [0, 4]}
+            ],
         },
         "attack": {"keys": [{"pose": {"out_l": 40}}]},
         "pain": {"keys": [{"pose": {"rise": 0.1}}]},
