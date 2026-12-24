@@ -1,4 +1,4 @@
-"""Command line: `sprite-bench guide | run | animate | motion | look | check | dashboard`."""
+"""Command line: `sprite-bench guide | run | animate | motion | check | dashboard`."""
 
 import argparse
 import sys
@@ -13,7 +13,6 @@ from sprite_bench.dashboard import serve
 from sprite_bench.gestures import check_name, save_gesture
 from sprite_bench.gore import parse_color
 from sprite_bench.library import read_record, write_record
-from sprite_bench.look import draw_body
 from sprite_bench.motion import NAMES
 from sprite_bench.painters import DEFAULT_SUBJECT, PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
@@ -127,10 +126,6 @@ def build_parser() -> argparse.ArgumentParser:
     motion.add_argument("--height", type=int, default=96, help="standing height of the preview")
     motion.add_argument("--model", default=MODEL, help="which Claude writes it")
     motion.add_argument("--out", type=Path, help="preview folder; default runs/<time>")
-    look = commands.add_parser("look", help="draw a bare body and its movements, unpainted")
-    look.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
-    look.add_argument("--animations", type=animation_list, default=NAMES, help="comma list or all")
-    look.add_argument("--out", type=Path, help="folder; default logs/look/<template>")
     return parser
 
 
@@ -208,14 +203,6 @@ def _motion(args: argparse.Namespace, folder: Path) -> int:
     return 0
 
 
-def _look(args: argparse.Namespace, folder: Path) -> int:
-    del folder  # not a result, so it stays out of `runs/` and the dashboard
-    out = args.out or Path("logs") / "look" / args.template
-    for path in draw_body(args.template, args.animations, out):
-        print(path.resolve())
-    return 0
-
-
 def _animate(args: argparse.Namespace, folder: Path) -> int:
     if args.source is not None:
         _take_over(args)
@@ -252,8 +239,7 @@ def main(argv: list[str] | None = None) -> int:
             _record(args, folder)
             print(f"wrote {folder.resolve()}")
             return 0
-        does = {"animate": _animate, "look": _look, "motion": _motion, "run": _run}
-        return does[args.command](args, folder)
+        return {"animate": _animate, "motion": _motion, "run": _run}[args.command](args, folder)
     except (ComfyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

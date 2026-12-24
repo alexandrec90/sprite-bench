@@ -9,15 +9,16 @@ from PIL import Image
 
 from sprite_bench.animate import frame_camera
 from sprite_bench.gestures import (
+    JOINTS,
     SHIPPED,
     check_name,
     find_animations,
     gesture_files,
     gestures_by_template,
+    read_gesture,
     save_gesture,
 )
 from sprite_bench.guides import join, render, shaded_image
-from sprite_bench.joints import joints_of, read_gesture
 from sprite_bench.motion import NAMES, Key, animations, key_shapes
 from sprite_bench.templates import TEMPLATES, half_extent
 
@@ -37,7 +38,7 @@ def test_every_shipped_gesture_moves_its_body_and_stays_above_ground():
     for template in TEMPLATES.values():
         rest = key_shapes(template, Key())
         names = sorted(p.stem for p in (SHIPPED / template.kind).glob("*.json"))
-        assert names or template.rig, template.kind  # a body from a file may have none yet
+        assert names, template.kind
         for name, gesture in find_animations(template, names).items():
             moved = [key_shapes(template, key) for key in gesture.keys]
             for shapes in moved:
@@ -102,13 +103,13 @@ def test_the_forearm_swings_outwards_on_either_side(side):
     assert inward < straight - 0.1 < outward - 0.2
 
 
-@pytest.mark.parametrize("kind", sorted({t.kind for t in TEMPLATES.values()}))
+@pytest.mark.parametrize("kind", JOINTS)
 def test_every_joint_offered_moves_something(kind):
     template = next(t for t in TEMPLATES.values() if t.kind == kind)
     rest = read_gesture({"keys": [{}]}, kind).keys[0]
     before = key_shapes(template, rest)
-    for joint, (low, high, _) in joints_of(kind).items():
-        after = key_shapes(template, Key({**rest.pose, joint: high or low}))
+    for joint, (_, high, _) in JOINTS[kind].items():
+        after = key_shapes(template, Key({**rest.pose, joint: high}))
         moved = max(
             max(np.abs(a.center - b.center).max(), np.abs(a.axes - b.axes).max())
             for a, b in zip(before, after, strict=True)
