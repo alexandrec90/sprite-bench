@@ -24,6 +24,13 @@ def _numbers(joints: Joints) -> dict:
     return {name: {"type": "number"} for name in joints}
 
 
+def clamp(values: dict, joints: Joints) -> dict:
+    """The numbers brought within their joints' limits; unknown names are left alone."""
+    return {
+        n: min(max(v, joints[n][0]), joints[n][1]) if n in joints else v for n, v in values.items()
+    }
+
+
 def answer_shape(kind: str) -> dict:
     """JSON schema of a gesture. Limits are in the prompt, and `within_limits` enforces them."""
     pose = {
@@ -83,13 +90,6 @@ Examples of this body's movements:
 
 def within_limits(data: dict, kind: str) -> dict:
     """Bring numbers that are a little too bold back to what the body can do."""
-
-    def clamp(values: dict, joints: Joints) -> dict:
-        return {
-            n: min(max(v, joints[n][0]), joints[n][1]) if n in joints else v
-            for n, v in values.items()
-        }
-
     limits: Joints = {**BODY, "hold": (*HOLD, "")}
     keys = []
     for key in data["keys"]:

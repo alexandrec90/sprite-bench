@@ -1,4 +1,4 @@
-"""Command line: `sprite-bench guide | run | animate | motion | check | dashboard`."""
+"""Command line: `sprite-bench guide | run | animate | hands | motion | check | dashboard`."""
 
 import argparse
 import sys
@@ -12,8 +12,10 @@ from sprite_bench.comfy import Comfy, ComfyError, Settings, missing_files
 from sprite_bench.dashboard import serve
 from sprite_bench.gestures import check_name, save_gesture
 from sprite_bench.gore import parse_color
+from sprite_bench.handscli import add_hands, hands_command, view_motion
 from sprite_bench.library import read_record, write_record
 from sprite_bench.motion import NAMES
+from sprite_bench.movefiles import HOLDING
 from sprite_bench.painters import DEFAULT_SUBJECT, PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
 
@@ -119,10 +121,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--colors", type=int, default=32)
     _add_animate(animate)
+    add_hands(commands.add_parser("hands", help="first-person arms, weapons and spells"))
     motion = commands.add_parser("motion", help="turn words into a new movement, and preview it")
     motion.add_argument("--subject", required=True, help="the movement, in words")
     motion.add_argument("--save-as", required=True, help="its name, for --animations")
     motion.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
+    motion.add_argument(
+        "--holding", choices=HOLDING, help="make it for first-person hands holding this, or none"
+    )
     motion.add_argument("--height", type=int, default=96, help="standing height of the preview")
     motion.add_argument("--model", default=MODEL, help="which Claude writes it")
     motion.add_argument("--out", type=Path, help="preview folder; default runs/<time>")
@@ -192,6 +198,8 @@ def _take_over(args: argparse.Namespace) -> None:
 
 
 def _motion(args: argparse.Namespace, folder: Path) -> int:
+    if args.holding:
+        return view_motion(args, folder)
     check_name(args.save_as)
     kind = TEMPLATES[args.template].kind
     print("writing ...", flush=True)
@@ -239,7 +247,8 @@ def main(argv: list[str] | None = None) -> int:
             _record(args, folder)
             print(f"wrote {folder.resolve()}")
             return 0
-        return {"animate": _animate, "motion": _motion, "run": _run}[args.command](args, folder)
+        run = {"animate": _animate, "hands": hands_command, "motion": _motion, "run": _run}
+        return run[args.command](args, folder)
     except (ComfyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

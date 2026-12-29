@@ -53,11 +53,12 @@ def rest_view(view: View, shapes: list[Ellipsoid], rest: list[Ellipsoid]) -> Vie
     centers, axes, radii = (a[ids] for a in _stack(shapes))
     r_centers, r_axes, r_radii = (a[ids] for a in _stack(rest))
     unit = np.einsum("nji,nj->ni", axes, view.position[view.mask] - centers) / radii
-    normals = np.einsum("nij,nj->ni", r_axes, unit / r_radii)
+    facing = np.einsum("nji,nj->ni", axes, view.normal[view.mask] @ view.turn) * radii
+    normals = np.einsum("nij,nj->ni", r_axes, facing / r_radii)
     normals /= np.linalg.norm(normals, axis=1, keepdims=True) + 1e-12
     position, normal = np.zeros_like(view.position), np.zeros_like(view.normal)
     position[view.mask] = r_centers + np.einsum("nij,nj->ni", r_axes, unit * r_radii)
-    normal[view.mask] = normals @ rotation(view.angle).T
+    normal[view.mask] = normals @ view.turn.T
     return replace(view, position=position, normal=normal)
 
 

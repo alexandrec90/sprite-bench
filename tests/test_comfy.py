@@ -79,13 +79,26 @@ def links(graph):
         {"reference": "r.png"},
         {"init": "i.png", "denoise": 0.4},
         {"init": "i.png", "mask": "m.png"},
+        {"init": "i.png", "mask": "m.png", "graded": True},
+        {"init": "i.png", "mask": "m.png", "graded": True, "reference": "r.png"},
     ],
 )
 def test_workflow_links_all_resolve(extra):
     graph = build_workflow(PaintJob(**{**vars(JOB), **extra}))
     assert set(links(graph)) <= set(graph)
+    assert ("graded" in graph) == ("graded" in extra)
+    if "graded" in extra:
+        assert graph["sample"]["inputs"]["model"] == ["graded", 0]
+        came_from = "ip_model" if "reference" in extra else "model"
+        assert graph["graded"]["inputs"]["model"] == [came_from, 0]
     assert ("ip_model" in graph) == ("reference" in extra)
     assert ("masked" in graph) == ("mask" in extra)
+
+
+def test_a_reference_can_lend_only_its_style():
+    for style_only, kind in ((True, "style transfer"), (False, "linear")):
+        job = PaintJob(**{**vars(JOB), "reference": "r.png", "style_only": style_only})
+        assert build_workflow(job)["ip_model"]["inputs"]["weight_type"] == kind
 
 
 def test_denoise_only_applies_to_a_starting_image():

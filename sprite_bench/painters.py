@@ -20,6 +20,11 @@ DEFAULT_SUBJECT = (
     "demon creature with brown leathery hide, bone spikes on its shoulders, "
     "red eyes, long claws and a ragged loincloth"
 )
+# How first-person arms and weapons are painted.
+ART = (
+    "oil painting by Frank Frazetta, savage 1970s fantasy book cover, bold loose brushstrokes, "
+    "dramatic light, deep umber shadows, muted earthy colors"
+)
 STYLE = (
     "1990s first-person shooter monster sprite, hand-painted miniature, detailed texture, "
     "strong top light, full body, plain light gray background"
@@ -57,6 +62,9 @@ class Brief:
     reference_weight: float = 0.7
     imports: tuple[Path, ...] = ()
     refine: float = 0.45
+    sheet: str = ""  # the whole prompt for a sheet, when it does not show a creature turning
+    negative: str = NEGATIVE
+    style: str = ART  # of first-person frames painted whole
 
 
 def sheet_prompt(subject: str) -> str:
@@ -95,7 +103,7 @@ def _cells(sheet: Image.Image, views: list[View]) -> list[np.ndarray]:
 def _job(comfy: Comfy, brief: Brief, prompt: str, guide: Image.Image) -> PaintJob:
     return PaintJob(
         prompt=prompt,
-        negative=NEGATIVE,
+        negative=brief.negative,
         guide=comfy.put_image(guide),
         size=guide.size,
         seed=brief.seed,
@@ -137,13 +145,14 @@ def paint_flat(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.
 def paint_sheet(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     guide = join([depth_image(v) for v in views])
-    return _cells(comfy.run(_job(comfy, brief, sheet_prompt(brief.subject), guide)), views)
+    prompt = brief.sheet or sheet_prompt(brief.subject)
+    return _cells(comfy.run(_job(comfy, brief, prompt, guide)), views)
 
 
 def paint_sheet_reference(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     guide = join([depth_image(v) for v in views])
-    job = _job(comfy, brief, sheet_prompt(brief.subject), guide)
+    job = _job(comfy, brief, brief.sheet or sheet_prompt(brief.subject), guide)
     return _cells(comfy.run(_with_reference(comfy, brief, job)), views)
 
 
@@ -199,7 +208,7 @@ def repaint(
 ) -> list[np.ndarray]:
     """Repaint a whole sheet lightly or, given `holes`, only those pixels strongly."""
     guide = join([depth_image(v) for v in views])
-    job = _job(comfy, brief, sheet_prompt(brief.subject), guide)
+    job = _job(comfy, brief, brief.sheet or sheet_prompt(brief.subject), guide)
     start = comfy.put_image(join([on_grey(f) for f in frames]))
     job = replace(job, init=start, denoise=brief.refine)
     if holes is not None:

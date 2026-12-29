@@ -124,6 +124,7 @@ pre { background: var(--surface-2); border-radius: 6px; padding: 10px; margin: 1
       <select id="kind" aria-label="Kind of model">
         <option value="">Everything</option>
         <option value="animate">Animated</option>
+        <option value="hands">First person</option>
         <option value="motion">Movements</option>
         <option value="run">Comparisons</option>
         <option value="guide">Guides</option>
@@ -203,7 +204,7 @@ pre { background: var(--surface-2); border-radius: 6px; padding: 10px; margin: 1
 const TOKEN = "{{token}}";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const KIND = {animate: "Animated", motion: "Movement", run: "Comparison", guide: "Guide"};
+const KIND = {animate: "Animated", hands: "First person", motion: "Movement", run: "Comparison", guide: "Guide"};
 const LOOK = {done: "ok", running: "ok", failed: "fail", cancelled: "", queued: ""};
 const form = $("form");
 let state = null, logOf = "", timer = 0;
@@ -247,14 +248,15 @@ function drawModel(id) {
   const m = state.models.find((x) => x.id === id);
   if (!m) { draw("model", `<p class="muted">${state.ready ? "There is no such model." : "Reading models…"}</p>`); return; }
   const shots = m.animations
-    ? [...m.animations.map((a) => shot(a.name, a.gif, a.frames)), ...m.painted.map((p, i) => shot(i ? "Painted, wounded" : "Painted", p))]
+    ? [...m.animations.map((a) => shot(a.name, a.gif, a.frames)), ...m.painted.map((p, i) => shot(!i ? "Painted" : m.settings.holding ? "Painted, weapon" : "Painted, wounded", p))]
     : m.kind === "run"
       ? m.results.map((r) => shot([r.painter, r.correction].filter(Boolean).join(", "), r.gif, r.large,
         r.status === "ok" ? `colour mismatch ${r.disagreement}, lower is better` : `${r.status}: ${r.note}`))
       : [shot("Guide", m.cover)];
   const facts = Object.entries(m.settings).filter(([k, v]) => !["kind", "subject"].includes(k) && v !== null && String(v) !== "")
     .map(([k, v]) => `<dt>${esc(k.replaceAll("_", " "))}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`).join("");
-  const again = m.settings.kind ? `<button type="button" data-again="${esc(m.id)}">Start from these settings</button>` : "";
+  // First-person results are made on the command line; the form knows bodies only.
+  const again = m.settings.kind && !m.settings.holding ? `<button type="button" data-again="${esc(m.id)}">Start from these settings</button>` : "";
   const more = m.reusable ? `<button type="button" data-reuse="${esc(m.id)}">Animate this painting again</button>` : "";
   draw("model", `<a href="#models">All models</a><h2 style="margin-top:12px">${esc(m.title)}</h2>
     <p class="sub">${KIND[m.kind]} · ${esc(when(m.made))}${m.sprites ? ` · ${m.sprites} sprites` : ""}</p>

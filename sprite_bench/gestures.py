@@ -102,7 +102,7 @@ def check_name(name: str) -> str:
     return name
 
 
-def _number(where: str, value: object, low: float, high: float) -> float:
+def read_number(where: str, value: object, low: float, high: float) -> float:
     # `not low <= value` rather than `value < low`, so that NaN is refused too.
     if isinstance(value, bool) or not isinstance(value, int | float) or not low <= value <= high:
         raise ValueError(f"{where} must be a number from {low} to {high}, not {value!r}")
@@ -117,9 +117,9 @@ def _key(where: str, row: object, kind: str) -> Key:
     unknown += [n for n in row if n not in (*BODY, "pose", "hold")]
     if unknown:
         raise ValueError(f"{where}: a {kind} has no {', '.join(unknown)}")
-    angles = {n: _number(f"{where}, {n}", v, *joints[n][:2]) for n, v in pose.items()}
-    body = {n: _number(f"{where}, {n}", row.get(n, 0), *BODY[n][:2]) for n in BODY}
-    hold = int(_number(f"{where}, hold", row.get("hold", 150), *HOLD))
+    angles = {n: read_number(f"{where}, {n}", v, *joints[n][:2]) for n, v in pose.items()}
+    body = {n: read_number(f"{where}, {n}", row.get(n, 0), *BODY[n][:2]) for n in BODY}
+    hold = int(read_number(f"{where}, hold", row.get("hold", 150), *HOLD))
     # Joints left out rest as they do when it stands.
     rest = STAND if kind == "biped" else {}
     return Key({**rest, **angles}, hold=hold, **body)

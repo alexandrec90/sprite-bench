@@ -154,6 +154,12 @@ enabled = true
 [scripts]
 enabled = true
 
+[[scripts.run]]
+name = "make-arm"
+description = "Make the first-person arm again, with more or less muscle; earlier painted arms then no longer fit"
+command = ["{python}", "scripts/make_arm.py"]
+args = [{ name = "muscle", kind = "text", flag = "--muscle", default = "1.0" }]
+
 # In a `[delivery]` table, `medium_tier` names the command the medium test tier runs at a
 # commit in place of `scripts/run-tests.py --all`; it is how a project with a database opts in.
 # `e2e = "ci"` there says no test of the end-to-end tier needs this PC: the gate's `E2E`

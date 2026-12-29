@@ -71,7 +71,9 @@ def _animated(runs: Path, folder: Path, names: list[str]) -> dict:
             for name in names
         ],
         "painted": [
-            url for file in ("whole.png", "torn.png") if (url := image_url(runs, folder / file))
+            url
+            for file in ("whole.png", "torn.png", "arm.png", "weapon.png")
+            if (url := image_url(runs, folder / file))
         ],
         "sprites": len(list((folder / "sprites").glob("*.png"))),
     }
@@ -119,6 +121,8 @@ def _label(kind: str, painted: int, settings: dict) -> dict:
     """Whether it is only the preview of a movement, and whether its painting can be reused."""
     if kind != "animate":
         return {"kind": kind, "reusable": False}
+    if settings.get("kind") == "hands":
+        return {"kind": "hands", "reusable": False}
     preview = settings.get("kind") == "motion"
     known = settings.get("template") in TEMPLATES
     return {
