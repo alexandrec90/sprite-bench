@@ -57,17 +57,18 @@ class Brief:
     reference_weight: float = 0.7
     imports: tuple[Path, ...] = ()
     refine: float = 0.45
+    style: str = STYLE
 
 
-def sheet_prompt(subject: str) -> str:
+def sheet_prompt(subject: str, style: str = STYLE) -> str:
     return (
         f"{subject}, character turnaround sheet, the same creature five times in a row: front, "
-        f"three-quarter front, side, three-quarter back, back, {STYLE}"
+        f"three-quarter front, side, three-quarter back, back, {style}"
     )
 
 
-def view_prompt(subject: str, angle: float) -> str:
-    return f"{subject}, {VIEW_NAMES[int(angle)]}, single character, {STYLE}"
+def view_prompt(subject: str, angle: float, style: str = STYLE) -> str:
+    return f"{subject}, {VIEW_NAMES[int(angle)]}, single character, {style}"
 
 
 def chat_prompt(subject: str) -> str:
@@ -137,13 +138,13 @@ def paint_flat(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.
 def paint_sheet(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     guide = join([depth_image(v) for v in views])
-    return _cells(comfy.run(_job(comfy, brief, sheet_prompt(brief.subject), guide)), views)
+    return _cells(comfy.run(_job(comfy, brief, sheet_prompt(brief.subject, brief.style), guide)), views)
 
 
 def paint_sheet_reference(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     guide = join([depth_image(v) for v in views])
-    job = _job(comfy, brief, sheet_prompt(brief.subject), guide)
+    job = _job(comfy, brief, sheet_prompt(brief.subject, brief.style), guide)
     return _cells(comfy.run(_with_reference(comfy, brief, job)), views)
 
 
@@ -151,7 +152,7 @@ def _single(view: View, brief: Brief, comfy: Comfy, reference: bool) -> np.ndarr
     small = (view.camera.width, view.camera.height)
     large = (small[0] * SINGLE_VIEW_ZOOM, small[1] * SINGLE_VIEW_ZOOM)
     guide = depth_image(view).resize(large, Image.Resampling.BICUBIC)
-    job = _job(comfy, brief, view_prompt(brief.subject, view.angle), guide)
+    job = _job(comfy, brief, view_prompt(brief.subject, view.angle, brief.style), guide)
     if reference:
         job = _with_reference(comfy, brief, job)
     return to_array(comfy.run(job).resize(small, Image.Resampling.LANCZOS))
@@ -199,7 +200,7 @@ def repaint(
 ) -> list[np.ndarray]:
     """Repaint a whole sheet lightly or, given `holes`, only those pixels strongly."""
     guide = join([depth_image(v) for v in views])
-    job = _job(comfy, brief, sheet_prompt(brief.subject), guide)
+    job = _job(comfy, brief, sheet_prompt(brief.subject, brief.style), guide)
     start = comfy.put_image(join([on_grey(f) for f in frames]))
     job = replace(job, init=start, denoise=brief.refine)
     if holes is not None:

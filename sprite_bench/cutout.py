@@ -78,7 +78,7 @@ def find_background(rgb: np.ndarray, guide: np.ndarray | None = None) -> np.ndar
     return ndimage.binary_dilation(back, iterations=CREEP, mask=(difference < ALIKE) & ~core) | back
 
 
-def _near_guide(solid: np.ndarray, guide: np.ndarray) -> np.ndarray:
+def near_guide(solid: np.ndarray, guide: np.ndarray) -> np.ndarray:
     """Drop what the guide rules out: far away, under the feet, or loose from the body."""
     height = guide.shape[0]
     away = ndimage.distance_transform_edt(~guide)
@@ -102,7 +102,7 @@ def cut_out(frame: np.ndarray, guide: np.ndarray | None = None) -> np.ndarray:
             solid |= ndimage.distance_transform_edt(guide) > max(1, round(guide.shape[0] * INSET))
         out[..., 3] = solid
     if guide is not None and guide.any():
-        out[..., 3] *= _near_guide(out[..., 3] > 0.5, guide)
+        out[..., 3] *= near_guide(out[..., 3] > 0.5, guide)
     return out
 
 

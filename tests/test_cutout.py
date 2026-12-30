@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from sprite_bench.bench import make_views
-from sprite_bench.cutout import cut_out, find_background, opaque
+from sprite_bench.cutout import cut_out, find_background, near_guide, opaque
 
 SKIN = [0.5, 0.2, 0.1]
 
@@ -100,6 +100,12 @@ def test_transparency_is_respected_and_the_guide_limits_it():
     limited = cut_out(frame, guide)[..., 3]
     assert limited[70, 30] == 1
     assert limited[25, 30] == 0
+
+
+def test_paint_far_from_the_guide_or_loose_from_the_body_is_dropped(guide):
+    solid = guide.copy()
+    solid[2:12, 2:12] = True
+    assert (near_guide(solid, guide) == guide).all()
 
 
 def test_noise_to_the_edge_has_no_background():
