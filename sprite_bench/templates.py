@@ -2,14 +2,24 @@
 
 Axes: x is the character's left, y is up, z is the direction it faces. Units are
 arbitrary (a standing humanoid is about 1.8 tall); the camera scales to fit.
+
+Five are written here. The files in `bodies/` add more: either a two-legged body with other
+proportions, or a whole rig of its own.
 """
 
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from sprite_bench.gait import BIPED_ATTACK, STAND, biped_walk, numbered, quadruped_walk
+from sprite_bench.rig import Rig, place, read_rig
 
+BODIES = Path(__file__).with_name("bodies")
+# Canvas of one painted angle. Five lie side by side, near the size SDXL was trained on.
+CELLS = {"tall": (320, 640), "even": (384, 512), "wide": (512, 384)}
 LIMB_STEPS = 48
 Point = tuple[float, float, float]
 X: Point = (1.0, 0.0, 0.0)
@@ -56,15 +66,40 @@ class Build:
     leg: float = 0.09
     arm_length: float = 0.31
     head: float = 0.12
+    leg_length: float = 0.44  # the thigh; the shin is a little shorter
+    torso: float = 0.36  # hips to chest
+
+    @property
+    def shin_length(self) -> float:
+        return self.leg_length * 21 / 22
+
+
+# What a body file may change in a `Build`, and how far.
+PROPORTIONS: dict[str, tuple[float, float]] = {
+    "lean": (-10, 45),
+    "shoulder": (0.1, 0.5),
+    "chest": (0.06, 0.5),
+    "waist": (0.05, 0.5),
+    "arm": (0.03, 0.2),
+    "leg": (0.04, 0.25),
+    "arm_length": (0.12, 0.6),
+    "head": (0.06, 0.3),
+    "leg_length": (0.12, 0.8),
+    "torso": (0.15, 0.7),
+}
 
 
 @dataclass(frozen=True)
 class Template:
+    """One with a `rig` is a kind of its own, and its file holds its `moves` as well."""
+
     name: str
     cell: tuple[int, int]
     poses: dict[str, dict[str, float]]
     build: Build = field(default_factory=Build)
     kind: str = "biped"
+    rig: Rig | None = None
+    moves: dict[str, Any] = field(default_factory=dict)
 
 
 def _biped_poses(weight: float = 1.0) -> dict[str, dict[str, float]]:
@@ -173,8 +208,8 @@ def _leg(build: Build, pose: dict[str, float], name: str, hip: np.ndarray) -> li
     # Swaying tips both legs the same way, so that the hips move over the planted foot.
     tip = -side * pose.get("sway", 0)
     pitch = pose.get(f"hip_{name}", 0)
-    knee = hip + _swing(pitch, pose.get("leg_spread", 0) + tip, side) * 0.44
-    ankle = knee + _swing(pitch - pose.get(f"knee_{name}", 0), tip, side) * 0.42
+    knee = hip + _swing(pitch, pose.get("leg_spread", 0) + tip, side) * build.leg_length
+    ankle = knee + _swing(pitch - pose.get(f"knee_{name}", 0), tip, side) * build.shin_length
     toe = ankle + _pitch(-pose.get(f"foot_{name}", 0)) @ np.array([side * 0.03, -0.03, 0.14])
     return [
         _tube(f"thigh_{name}", hip, knee, build.leg, build.leg * 0.72),
@@ -185,17 +220,19 @@ def _leg(build: Build, pose: dict[str, float], name: str, hip: np.ndarray) -> li
 
 def _biped(build: Build, pose: dict[str, float]) -> list[Limb]:
     lean, bend, twist = (pose.get(k, 0) for k in ("lean", "bend", "twist"))
-    hips = np.array([0.86 * np.sin(np.radians(pose.get("sway", 0))), 0, pose.get("shift", 0)])
+    leg = build.leg_length + build.shin_length
+    hips = np.array([leg * np.sin(np.radians(pose.get("sway", 0))), 0, pose.get("shift", 0)])
     # The back curves: its upper part leans further than its lower part.
     low = _roll(bend / 2) @ _pitch(build.lean + lean * 0.75) @ np.array([0, 1.0, 0])
     high = _roll(bend) @ _pitch(build.lean + lean * 1.3) @ np.array([0, 1.0, 0])
-    chest = hips + low * 0.36
+    chest = hips + low * build.torso
     neck = chest + high * 0.2
     pelvis = _yaw(pose.get("hip_turn", 0)) @ _roll(pose.get("hip_tilt", 0))
     ribs = _yaw(twist) @ _roll(bend)
     # The head keeps looking ahead while the chest turns under it.
     face = _yaw(twist * 0.2 + pose.get("look", 0)) @ _pitch(pose.get("nod", 0))
-    head = neck + face @ np.array([0.0, 0.13, 0.03 + 0.10 * high[2]])
+    # A big head sits higher, or it would sink into the chest.
+    head = neck + face @ np.array([0.0, max(0.13, build.head), 0.03 + 0.10 * high[2]])
     hip_side, rib_side = _point(pelvis[:, 0]), _point(ribs[:, 0])
     torso = [
         Limb(
@@ -275,6 +312,20 @@ def _floater(pose: dict[str, float]) -> list[Limb]:
     return limbs
 
 
+def _rigged(rig: Rig, pose: dict[str, float]) -> list[Limb]:
+    limbs = []
+    for placed in place(rig, pose):
+        part = placed.part
+        if part.size is not None:
+            limbs.append(_ball(part.name, placed.a, *part.size, placed.turn))
+            continue
+        # Chosen standing and then turned with the part, so that its paint never slips round.
+        along = (part.b - part.a) / np.linalg.norm(part.b - part.a)
+        side = np.array([1.0, 0, 0] if abs(along[0]) < 0.8 else [0, 0, 1.0])
+        limbs.append(_tube(part.name, placed.a, placed.b, *part.radius, _point(placed.turn @ side)))
+    return limbs
+
+
 def build_limbs(template: Template, pose: str) -> list[Limb]:
     if pose not in template.poses:
         raise ValueError(
@@ -285,6 +336,8 @@ def build_limbs(template: Template, pose: str) -> list[Limb]:
 
 def pose_limbs(template: Template, angles: dict[str, float]) -> list[Limb]:
     """The same limbs in the same order whatever the pose, so paint can follow them."""
+    if template.rig is not None:
+        return _rigged(template.rig, angles)
     if template.kind == "quadruped":
         return _quadruped(angles)
     if template.kind == "floater":
@@ -324,3 +377,66 @@ def to_ellipsoids(limbs: list[Limb]) -> list[Ellipsoid]:
 def half_extent(e: Ellipsoid) -> np.ndarray:
     """Half the size of the ellipsoid's axis-aligned bounding box."""
     return np.sqrt(((e.axes * e.radii) ** 2).sum(axis=1))
+
+
+# --- bodies from files
+
+
+def _within(where: str, value: Any, low: float, high: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not low <= value <= high:
+        raise ValueError(f"{where} must be a number from {low} to {high}, not {value!r}")
+    return float(value)
+
+
+def _proportions(like: Build, changes: dict[str, Any]) -> Build:
+    new: dict[str, Any] = {}
+    for name, value in changes.items():
+        if name not in PROPORTIONS:
+            raise ValueError(f"no proportion {name!r}; there are {', '.join(PROPORTIONS)}")
+        if name not in ("chest", "waist"):
+            new[name] = _within(name, value, *PROPORTIONS[name])
+        elif isinstance(value, list) and len(value) == 2:
+            new[name] = tuple(_within(name, v, *PROPORTIONS[name]) for v in value)
+        else:
+            raise ValueError(f"{name} must be two numbers: half its width, half its depth")
+    return replace(like, **new)
+
+
+def read_body(name: str, data: Any) -> Template:
+    """A template from a file: `like` and `build`, or a rig and its `animations`."""
+    if not isinstance(data, dict):
+        raise ValueError("a body is an object")
+    likeness = "like" in data
+    allowed = ("like", "build", "weight") if likeness else ("parts", "joints", "animations")
+    unknown = [k for k in data if k not in (*allowed, "about", "cell")]
+    if unknown:
+        raise ValueError(f"a body has no use for {', '.join(unknown)}")
+    cell = data.get("cell", "even")
+    if cell not in CELLS:
+        raise ValueError(f"cell must be one of {', '.join(CELLS)}")
+    if not likeness:
+        rig, moves = read_rig(data), data.get("animations")
+        if not isinstance(moves, dict):
+            raise ValueError("a body with its own parts needs `animations`")
+        return Template(name, CELLS[cell], {"stand": {}}, kind=name, rig=rig, moves=moves)
+    like = TEMPLATES.get(data["like"])
+    if like is None or like.kind != "biped":
+        raise ValueError(f"like must be a two-legged body, not {data['like']!r}")
+    weight = _within("weight", data.get("weight", 1.0), 0.3, 2.5)
+    build = _proportions(like.build, data.get("build", {}))
+    return Template(name, CELLS[cell], _biped_poses(weight), build)
+
+
+def read_bodies(folder: Path) -> dict[str, Template]:
+    found = {}
+    for path in sorted(folder.glob("*.json")):
+        try:
+            if path.stem in TEMPLATES:
+                raise ValueError("a body of that name is built in")
+            found[path.stem] = read_body(path.stem, json.loads(path.read_text(encoding="utf-8")))
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
+    return found
+
+
+TEMPLATES.update(read_bodies(BODIES))

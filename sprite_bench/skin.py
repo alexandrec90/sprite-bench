@@ -20,6 +20,9 @@ IN_FRONT = 0.05
 # even when another is nearer by up to this many template units.
 TIPS = ("hand", "foot", "head", "horn")
 TIP_REACH = 0.09
+# ... unless its colour is this much nearer to the other part's, judged over a small patch.
+CLEARLY = 0.6
+TONE = 0.02
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,16 @@ def wound(view: View, frame: np.ndarray) -> np.ndarray:
     return out
 
 
+def _unlike(frame: np.ndarray, area: np.ndarray, owner: np.ndarray, scale: float) -> np.ndarray:
+    """How far each pixel's colour is from that of `area` around the pixel's owner in it."""
+    spread = TONE * scale
+    weight = ndimage.gaussian_filter(area.astype(float), spread) + 1e-9
+    tone = np.stack(
+        [ndimage.gaussian_filter(frame[..., c] * area, spread) / weight for c in range(3)], axis=-1
+    )
+    return np.linalg.norm(frame[..., :3] - tone[owner[0], owner[1]], axis=-1)
+
+
 def _loose(skin: Skin, angle: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Paint outside the guide at the nearest painted angle: object points, owner, colour."""
     near = min(skin.painted, key=lambda a: abs((a - angle + 180) % 360 - 180))
@@ -93,7 +106,11 @@ def _loose(skin: Skin, angle: float) -> tuple[np.ndarray, np.ndarray, np.ndarray
     at_tip = np.isin(view.shape, tips)
     if at_tip.any():
         tip_gap, tip_owner = ndimage.distance_transform_edt(~at_tip, return_indices=True)
-        owner = np.where(tip_gap < gap + TIP_REACH * camera.scale, tip_owner, owner)
+        # A trouser edge below the hand is as near to it as a finger, so colour decides.
+        tip_like = _unlike(frame, at_tip, tip_owner, camera.scale)
+        own_like = _unlike(frame, view.mask & ~at_tip, owner, camera.scale)
+        claimed = (tip_gap < gap + TIP_REACH * camera.scale) & (own_like >= CLEARLY * tip_like)
+        owner = np.where(claimed, tip_owner, owner)
     o_row, o_col = owner[0][outside], owner[1][outside]
     seen = np.stack(
         [

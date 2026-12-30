@@ -151,6 +151,32 @@ def test_fingers_beside_the_thigh_follow_the_hand(skin):
     assert green[:, 0].max() < rows.min()
 
 
+def test_a_sliver_of_trouser_below_the_hand_stays_on_the_leg(skin):
+    """A merchant's trouser edge once rose with his hand when he waved."""
+    view = skin.painted[90][0]
+    parts = np.array([e.part for e in skin.shapes])
+    hand = np.isin(view.shape, np.flatnonzero(parts == "hand_l"))
+    # Skin on the hand, grey on all the rest.
+    frame = np.zeros((*view.mask.shape, 4))
+    frame[view.mask] = [0.4, 0.4, 0.4, 1]
+    frame[hand] = [0.9, 0.6, 0.5, 1]
+    row = np.nonzero(hand)[0].max()
+    thigh = np.flatnonzero(view.mask[row + 3])[0]
+    frame[row + 1 : row + 8, thigh - 3 : thigh] = [0.36, 0.42, 0.4, 1]
+    grey = np.array([0.4, 0.4, 0.4, 1])
+    painted = {a: (v, v.mask[..., None] * grey) for a, (v, _) in skin.painted.items()}
+    painted[90] = (view, frame)
+    raised = key_shapes(HUMAN, Key({**HUMAN.poses["stand"], "arm_l": 170}))
+    camera = Camera(400, 420, view.camera.scale, 400)
+    seen = render(raised, camera, 90)
+    out = dress(seen, raised, Skin(skin.shapes, painted))
+    sliver = np.abs(out[..., :3] - [0.36, 0.42, 0.4]).max(axis=-1) < 0.01
+    loose = np.argwhere(sliver & (out[..., 3] > 0) & ~seen.mask)
+    assert len(loose)
+    top = np.nonzero(np.isin(seen.shape, np.flatnonzero(parts == "torso")))[0].min()
+    assert loose[:, 0].min() > top
+
+
 def test_paint_that_comes_away_from_the_body_is_dropped(skin):
     view, frame = skin.painted[0]
     stray = frame.copy()

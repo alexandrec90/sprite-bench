@@ -9,6 +9,7 @@ in the same style hang beside them, since a game would show both at once.
 import contextlib
 import hashlib
 import html
+import itertools
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -116,7 +117,9 @@ def _joint(pose: dict[str, float], name: str) -> float:
 def blend_keys(a: Key, b: Key, t: float) -> Key:
     names = sorted({*a.pose, *b.pose})
     pose = {n: (1 - t) * _joint(a.pose, n) + t * _joint(b.pose, n) for n in names}
-    body = {n: (1 - t) * getattr(a, n) + t * getattr(b, n) for n in ("turn", "tilt", "roll", "lift")}
+    body = {
+        n: (1 - t) * getattr(a, n) + t * getattr(b, n) for n in ("turn", "tilt", "roll", "lift")
+    }
     return replace(a, pose=pose, **body)
 
 
@@ -152,8 +155,9 @@ def relight(frame: np.ndarray, view: View) -> np.ndarray:
 
 def canvas(width: int, height: int) -> tuple[int, int]:
     """The size to paint a frame at: near one megapixel, in steps SDXL accepts."""
-    zoom = np.sqrt(PIXELS / (width * height))
-    return tuple(max(STEP, round(side * zoom / STEP) * STEP) for side in (width, height))
+    zoom = float(np.sqrt(PIXELS / (width * height)))
+    across, down = (max(STEP, round(side * zoom / STEP) * STEP) for side in (width, height))
+    return across, down
 
 
 def _job(brief: Brief, comfy: Comfy, prompt: str, negative: str, size: tuple[int, int]) -> PaintJob:
@@ -170,28 +174,28 @@ def _job(brief: Brief, comfy: Comfy, prompt: str, negative: str, size: tuple[int
     )
 
 
-class Keeper:
+class Keeper(Comfy):
     """A ComfyUI that keeps every painting in a folder, and never paints the same one twice.
 
     A run takes many minutes and may be stopped halfway; asked again, it goes on from there.
     """
 
     def __init__(self, comfy: Comfy, folder: Path):
+        super().__init__(comfy.settings)
         self.comfy = comfy
-        self.settings = comfy.settings
         self.folder = folder
 
     def put_image(self, image: Image.Image) -> str:
         return self.comfy.put_image(image)
 
-    def run(self, job: PaintJob) -> Image.Image:
+    def run(self, job: PaintJob, timeout: float = 1800) -> Image.Image:
         # Input images are named by their content, so the job says all there is to say.
         wanted = json.dumps(vars(job), sort_keys=True).encode()
         path = self.folder / f"{hashlib.sha256(wanted).hexdigest()[:20]}.png"
         if path.is_file():
             with Image.open(path) as image:
                 return image.convert("RGB")
-        painted = self.comfy.run(job)
+        painted = self.comfy.run(job, timeout)
         self.folder.mkdir(parents=True, exist_ok=True)
         # Renamed into place, so that being stopped while writing leaves no broken picture.
         partial_file = path.with_suffix(".part")
@@ -223,7 +227,9 @@ def repaint_key(
     if trial.likeness > 0:
         reference = comfy.put_image(square(on_grey(likeness)))
         job = replace(job, reference=reference, reference_weight=trial.likeness)
-    painted = comfy.run(job).resize((view.camera.width, view.camera.height), Image.Resampling.LANCZOS)
+    painted = comfy.run(job).resize(
+        (view.camera.width, view.camera.height), Image.Resampling.LANCZOS
+    )
     return replace(carried, frame=cut_painting(to_array(painted), view.mask))
 
 
@@ -233,7 +239,7 @@ def carry(target: Painted, near: Painted, far: Painted) -> np.ndarray:
     What that key does not show comes from the other key, then from `target`'s own paint.
     The two are never mixed: their brushstrokes differ, and an average is a blur.
     """
-    angle = near.view.angle
+    angle = int(near.view.angle)
     skin = Skin(near.shapes, {angle: (near.view, near.frame)}, (angle,))
     out = dress(target.view, target.shapes, skin)
     _, trust = project(near.view, near.frame, rest_view(target.view, target.shapes, near.shapes))
@@ -249,7 +255,7 @@ def carry(target: Painted, near: Painted, far: Painted) -> np.ndarray:
 def drift(frames: list[Painted]) -> float:
     """How much the paint on one spot of the body changes from frame to frame, 0-100."""
     gaps = []
-    for a, b in zip(frames, frames[1:], strict=False):
+    for a, b in itertools.pairwise(frames):
         color, trust = project(a.view, a.frame, rest_view(b.view, b.shapes, a.shapes))
         both = (trust > 0) & (b.frame[..., 3] > 0.5)
         gaps.append(np.abs(color - b.frame[..., :3])[both].mean(axis=-1))
@@ -332,7 +338,9 @@ def build_scene(wall: Image.Image, flats: list[Image.Image], height: int, widths
     for picture, at in hung:
         spot = (at, round(height * 0.2))
         shade = Image.new("L", scene.size)
-        shade.paste(170, (spot[0] - 4, spot[1] - 2, spot[0] + picture.width + 10, spot[1] + tall + 14))
+        shade.paste(
+            170, (spot[0] - 4, spot[1] - 2, spot[0] + picture.width + 10, spot[1] + tall + 14)
+        )
         scene.paste((8, 5, 4), mask=shade.filter(ImageFilter.GaussianBlur(9)))
         scene.paste(picture, spot)
     return scene, spots
@@ -402,7 +410,9 @@ def _standing(trial: Trial, brief: Brief, session: Session) -> list[np.ndarray]:
     return paint_standing(trial, brief, session)
 
 
-def write_page(trial: Trial, brief: Brief, scores: dict[str, dict[str, float]], folder: Path) -> None:
+def write_page(
+    trial: Trial, brief: Brief, scores: dict[str, dict[str, float]], folder: Path
+) -> None:
     blocks = [
         f'<h2>{name}</h2><p>{about}</p><img src="scene-{name}.webp" alt="{name}, in a scene">'
         for name, about in METHODS.items()
@@ -493,7 +503,9 @@ def run_painterly(trial: Trial, brief: Brief, folder: Path, comfy: Comfy) -> dic
         scene, spots = _hang(trial, brief, comfy, folder, widths)
     ground = round(camera.ground * factor)
     for name, angles in films.items():
-        shots = [stand_in(scene, list(figures), spots, ground) for figures in zip(*angles, strict=True)]
+        shots = [
+            stand_in(scene, list(figures), spots, ground) for figures in zip(*angles, strict=True)
+        ]
         save_film(shots, [beat.hold for beat in beats], folder / f"scene-{name}.webp")
     (folder / "drift.json").write_text(json.dumps(scores, indent=2) + "\n", encoding="utf-8")
     write_page(trial, brief, scores, folder)

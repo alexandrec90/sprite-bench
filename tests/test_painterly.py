@@ -58,7 +58,7 @@ class StubComfy:
         self.images[str(len(self.images))] = image
         return str(len(self.images) - 1)
 
-    def run(self, job):
+    def run(self, job, timeout=1800):
         self.jobs.append(job)
         out = np.full((job.size[1], job.size[0], 3), 220, np.uint8)
         if job.guide is not None:
@@ -177,7 +177,10 @@ def test_a_standing_painting_that_misses_the_body_is_painted_again(tmp_path, mon
     monkeypatch.setattr(comfy, "run", run)
     frames = paint_standing(Trial(), Brief("a newt", seed=4), standing_session(tmp_path, comfy))
     assert len(frames) == 5
-    assert [p.name for p in sorted(tmp_path.glob("painted-*"))] == ["painted-4.png", "painted-5.png"]
+    assert [p.name for p in sorted(tmp_path.glob("painted-*"))] == [
+        "painted-4.png",
+        "painted-5.png",
+    ]
 
 
 def test_a_painter_that_never_fits_the_body_is_an_error(tmp_path, monkeypatch):
@@ -185,6 +188,15 @@ def test_a_painter_that_never_fits_the_body_is_an_error(tmp_path, monkeypatch):
     monkeypatch.setattr(comfy, "run", lambda job: Image.new("RGB", job.size, (220, 220, 220)))
     with pytest.raises(ComfyError, match="fits the body"):
         paint_standing(Trial(), Brief("a newt"), standing_session(tmp_path, comfy))
+
+
+def test_a_body_from_a_file_can_be_tried_too():
+    """Its joints are its own, so the frames in between must keep to them."""
+    beats = plan_beats(Trial(template="spider", animation="attack"))
+    moved = [np.array([e.center for e in key_shapes(TEMPLATES["spider"], b.key)]) for b in beats]
+    between = [i for i, beat in enumerate(beats) if beat.t > 0]
+    assert between
+    assert all(not np.allclose(moved[i], moved[i - 1]) for i in between)
 
 
 def test_a_stopped_run_goes_on_without_painting_twice(tmp_path):
@@ -303,7 +315,7 @@ def test_the_command_makes_both_versions_and_can_reuse_a_painting(tmp_path, monk
     assert ((alpha > 0) & (alpha < 255)).any()
 
     comfy.jobs.clear()
-    again = ["--angles", "0", "--heal", "0","--source", str(first), "--out", str(second)]
+    again = ["--angles", "0", "--heal", "0", "--source", str(first), "--out", str(second)]
     assert cli.main([*common, *again]) == 0
     assert len(comfy.jobs) == 5 + 1 + 1  # keys, picture, wall
     assert (second / "whole.png").read_bytes() == (first / "whole.png").read_bytes()

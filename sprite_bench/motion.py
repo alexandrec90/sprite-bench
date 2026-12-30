@@ -4,11 +4,14 @@ Every key moves the same ellipsoids in the same order, which is what lets one pa
 pose dress all of them.
 """
 
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 
 import numpy as np
 
 from sprite_bench.gait import STEPS, quadruped_legs
+from sprite_bench.joints import read_gesture
+from sprite_bench.keys import Animation, Key
+from sprite_bench.rig import Rig, about_axis, stride_poses
 from sprite_bench.templates import (
     TEMPLATES,
     Ellipsoid,
@@ -21,30 +24,6 @@ from sprite_bench.templates import (
 GRAVITY = 3.2
 CORE = ("torso", "body", "shoulder")
 LOWER = {"hand": "forearm", "foot": "shin"}
-
-
-@dataclass(frozen=True)
-class Key:
-    """One frame. Angles are degrees; `burst` and `bleed` are seconds since the hit."""
-
-    pose: dict[str, float] = field(default_factory=dict)
-    turn: float = 0  # extra rotation of the whole creature on the spot
-    tilt: float = 0  # falls forward, or back when negative
-    roll: float = 0  # falls onto its left side
-    burst: float = 0  # the body parts have been flying apart this long
-    bleed: float = 0  # blood has been spraying this long
-    pool: float = 0  # radius of the blood pool
-    torn: bool = False  # wear the wounded paint
-    lift: float = 0  # height off the ground
-    hold: int = 150  # milliseconds this frame should stay on screen
-
-
-@dataclass(frozen=True)
-class Animation:
-    keys: tuple[Key, ...]
-    rotations: bool = True  # drawn from eight angles; otherwise one frame for all
-    loop: bool = False  # the last frame leads back into the first
-
 
 # A slow wind-up and a very short strike are what give a blow its weight.
 ATTACK_TIMING = (130, 230, 60, 180, 160)
@@ -197,7 +176,44 @@ _FLOATER = {
 NAMES = ("walk", "attack", "pain", "death", "gib")
 
 
+def _dying(keys: tuple[Key, ...]) -> Animation:
+    """Wounds, blood and a spreading pool over the poses of a fall."""
+    last = max(len(keys) - 1, 1)
+    bloody = [
+        replace(
+            key,
+            torn=True,
+            bleed=0 if i == last else 0.12 + 0.68 * i / last,
+            pool=0.6 * max(0.0, (i / last - 0.3) / 0.7),
+        )
+        for i, key in enumerate(keys)
+    ]
+    return Animation(tuple(bloody), rotations=False)
+
+
+def _rigged(rig: Rig, kind: str, moves: dict) -> dict[str, Animation]:
+    """A body file says only how it moves; blood and bursting are the same for all."""
+    needed = [n for n in NAMES if n != "gib"]
+    if sorted(moves) != sorted(needed):
+        raise ValueError(f"the body {kind} needs the animations {', '.join(needed)}")
+    found = {}
+    for name in needed:
+        move = moves[name]
+        try:
+            if name == "walk" and isinstance(move, dict) and "stride" in move:
+                keys = [{"pose": pose, "hold": 100} for pose in stride_poses(rig, move)]
+                move = {"loop": True, "keys": keys}
+            found[name] = read_gesture(move, kind)
+        except ValueError as error:
+            raise ValueError(f"the body {kind}, {name}: {error}") from error
+    hurt = tuple(replace(key, torn=True, bleed=0.16) for key in found["pain"].keys)
+    gib = Animation(_BURST, rotations=False)
+    return {**found, "pain": Animation(hurt), "death": _dying(found["death"].keys), "gib": gib}
+
+
 def animations(template: Template) -> dict[str, Animation]:
+    if template.rig is not None:
+        return _rigged(template.rig, template.kind, template.moves)
     if template.kind == "quadruped":
         return _QUADRUPED
     if template.kind == "floater":
@@ -241,13 +257,6 @@ def chunks(shapes: list[Ellipsoid]) -> dict[str, list[int]]:
     return found
 
 
-def _about(axis: np.ndarray, angle: float) -> np.ndarray:
-    """Rotation by `angle` radians about any unit axis."""
-    x, y, z = axis
-    cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-    return np.eye(3) + np.sin(angle) * cross + (1 - np.cos(angle)) * cross @ cross
-
-
 def _laid_flat(along: np.ndarray) -> np.ndarray:
     """Rotation that brings a piece's long axis down to the horizontal."""
     level = float(np.hypot(along[0], along[2]))
@@ -256,7 +265,7 @@ def _laid_flat(along: np.ndarray) -> np.ndarray:
     # A piece landing exactly upright topples sideways.
     heading = np.array([along[0], 0, along[2]]) / level if level > 1e-6 else np.array([1.0, 0, 0])
     axis = np.cross(heading, [0, 1, 0])
-    return _about(axis, -float(np.arctan2(along[1], level)))
+    return about_axis(axis, -float(np.arctan2(along[1], level)))
 
 
 def burst(shapes: list[Ellipsoid], seconds: float, seed: int = 0) -> list[Ellipsoid]:
@@ -277,7 +286,7 @@ def burst(shapes: list[Ellipsoid], seconds: float, seed: int = 0) -> list[Ellips
         landing = (speed[1] + np.sqrt(speed[1] ** 2 + 2 * GRAVITY * center[1])) / GRAVITY
         t = min(seconds, landing)
         shift = speed * t - np.array([0, GRAVITY * t**2 / 2, 0])
-        turn = _about(axis / np.linalg.norm(axis), rate * t)
+        turn = about_axis(axis / np.linalg.norm(axis), rate * t)
         moved = [_moved(shapes[i], turn, center, shift) for i in members]
         if seconds >= landing:
             flat = _laid_flat(moved[-1].center - moved[0].center)
