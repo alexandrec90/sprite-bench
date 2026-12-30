@@ -43,7 +43,6 @@ class Limb:
     side: Point = X
     side_b: Point | None = None
     up: Point = (0.0, 1.0, 0.0)  # a single ellipsoid's long axis
-    steps: int = LIMB_STEPS  # how many ellipsoids make up a tube
 
 
 @dataclass(frozen=True)
@@ -53,7 +52,6 @@ class Ellipsoid:
     # Columns are the unit axes; radii are along them.
     axes: np.ndarray
     radii: np.ndarray
-    kind: str = "ball"  # or a "box", or a "rod" along its second axis, of the same extent
 
 
 @dataclass(frozen=True)
@@ -355,8 +353,8 @@ def _frame(axis: np.ndarray, sideways: np.ndarray) -> np.ndarray:
     return np.stack([side, axis, np.cross(side, axis)], axis=1)
 
 
-def break_up(limbs: list[Limb]) -> list[Ellipsoid]:
-    """Break each tube into overlapping ellipsoids."""
+def to_ellipsoids(limbs: list[Limb]) -> list[Ellipsoid]:
+    """Break each tube into overlapping ellipsoids, then stand the result on y = 0."""
     out: list[Ellipsoid] = []
     for limb in limbs:
         a, b = np.array(limb.a, float), np.array(limb.b, float)
@@ -367,29 +365,18 @@ def break_up(limbs: list[Limb]) -> list[Ellipsoid]:
             out.append(Ellipsoid(limb.part, a, _frame(np.array(limb.up, float), side), radii))
             continue
         side_b = side if limb.side_b is None else np.array(limb.side_b, float)
-        for t in np.linspace(0, 1, limb.steps):
+        for t in np.linspace(0, 1, LIMB_STEPS):
             axes = _frame((b - a) / length, side * (1 - t) + side_b * t)
             rx, rz = np.array(limb.ra) * (1 - t) + np.array(limb.rb) * t
             out.append(Ellipsoid(limb.part, a + (b - a) * t, axes, np.array([rx, min(rx, rz), rz])))
-    return out
-
-
-def to_ellipsoids(limbs: list[Limb]) -> list[Ellipsoid]:
-    """The limbs as ellipsoids, standing on y = 0."""
-    out = break_up(limbs)
     ground = min(e.center[1] - half_extent(e)[1] for e in out)
     drop = np.array([0, ground, 0])
-    return [replace(e, center=e.center - drop) for e in out]
+    return [Ellipsoid(e.part, e.center - drop, e.axes, e.radii) for e in out]
 
 
 def half_extent(e: Ellipsoid) -> np.ndarray:
-    """Half the size of the shape's axis-aligned bounding box."""
-    reach = np.abs(e.axes * e.radii)
-    if e.kind == "box":
-        return reach.sum(axis=1)
-    if e.kind == "rod":
-        return reach[:, 1] + np.hypot(reach[:, 0], reach[:, 2])
-    return np.sqrt((reach**2).sum(axis=1))
+    """Half the size of the ellipsoid's axis-aligned bounding box."""
+    return np.sqrt(((e.axes * e.radii) ** 2).sum(axis=1))
 
 
 # --- bodies from files

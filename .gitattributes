@@ -7,7 +7,6 @@
 * text=auto eol=lf
 
 # Binaries git must never translate.
-*.npz binary
 *.png binary
 *.jpg binary
 *.jpeg binary
