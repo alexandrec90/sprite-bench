@@ -26,7 +26,19 @@ listed as skipped.
 | Limbs that look like tubes | lower `--control-strength` or `--control-end` |
 | Another roll of the dice | `--seed 2` |
 
-Templates: `humanoid`, `hunched`, `brute`, `quadruped`, `floater`.
+Templates: `humanoid`, `hunched`, `brute`, `quadruped`, `floater`, `goblin`, `spider`,
+`flying-eye`.
+
+### Custom bodies
+
+A body is a JSON file in `sprite_bench/bodies/`: other proportions of a two-legged body, or
+parts and joints of its own. In Claude Code, `/new-body` writes one from words, looks at it
+from every side and corrects it. `/new-movement` does the same for a movement. Describe only
+the shape or the movement there, never the looks.
+
+```bash
+uv run sprite-bench look --template spider      # draw a bare body and its movements
+```
 
 ## Animate
 
@@ -77,8 +89,8 @@ uv run sprite-bench animate --source runs/<earlier result> --animations walk,att
   name to replace a poor one. It needs the `claude` command, signed in.
 - `--source` uses the painting of an earlier result, so nothing is painted and no graphics
   card is needed. Name every animation the set should hold: letters start from A again.
-- A movement works for every template with the same body: `humanoid`, `hunched` and `brute`
-  share theirs.
+- A movement works for every template with the same body: `humanoid`, `hunched`, `brute` and
+  `goblin` share theirs. `spider` and `flying-eye` each need their own.
 
 | Body | Ready to use |
 | --- | --- |
@@ -88,7 +100,7 @@ uv run sprite-bench animate --source runs/<earlier result> --animations walk,att
 
 Those are JSON files in `sprite_bench/movements/`; new ones go to `runs/motions/`, which git
 ignores. Move a file across to keep it for good. The joints and their limits are in
-`sprite_bench/gestures.py`. There are no fingers and no face, so a thumbs-up or a smile
+`sprite_bench/joints.py`. There are no fingers and no face, so a thumbs-up or a smile
 cannot be shown.
 
 ## First person
@@ -143,6 +155,29 @@ the hands hold it; how it rests on the screen is in `sprite_bench/grasp.py`. Eve
 The arm is sculpted, from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s CC0
 body, and paint is kept to its outline. `python scripts/make_arm.py --muscle 0.5` makes a slimmer
 one, 1.5 a bulkier one; arms painted before then no longer fit.
+
+## Painterly test
+
+```bash
+uv run sprite-bench painterly --subject "..."
+```
+
+Tries one movement at 500 px, in full colour with soft edges, and makes it two ways:
+`carried`, which is what `animate` does, and `repainted`, where SDXL paints every key pose
+again. `index.html` shows both, alone and in a scene with flat pictures in the same style.
+"Paint drift" is how much the colour of one spot on the body changes from frame to frame.
+The result is for judging the look; it does not show on the dashboard. A run that was stopped
+goes on where it was when given the same options and `--out` folder.
+
+| To change | Add |
+| --- | --- |
+| Movement and angles | `--animation walk --angles 0,90` |
+| How far a repainted pose may stray | `--change 0.4` |
+| How strongly the frames in between are painted over, or not at all | `--heal 0.2`, `--heal 0` |
+| How closely both keep to the standing painting | `--likeness 0.9` |
+| The style of everything | `--look "..."` |
+| The flat pictures and their wall | `--flat "..." "..." --wall "..."` |
+| Only the movement, on the same painting | `--source runs/<earlier result>` |
 
 ## Dashboard
 

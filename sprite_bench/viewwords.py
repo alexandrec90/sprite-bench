@@ -6,8 +6,8 @@ Claude is asked as in `choreographer.py`, but for hands and fingers instead of a
 import json
 
 from sprite_bench.choreographer import MODEL, NoAnswer, ask_claude, clamp
-from sprite_bench.gestures import HOLD
 from sprite_bench.grasp import joints_of, rest_pose
+from sprite_bench.joints import HOLD, Joints
 from sprite_bench.movefiles import MAX_FRAMES, MAX_STEPS, held_weapon, read_move
 from sprite_bench.playback import Move
 from sprite_bench.viewmoves import built_in
@@ -86,7 +86,7 @@ def compose_view(text: str, holding: str, model: str = MODEL) -> dict:
     """A checked first-person movement for the words."""
     answer = ask_claude(view_instructions(holding), text, view_shape(holding), model)
     weapon = held_weapon(holding)
-    limits = {"hold": (*HOLD, ""), "frames": (1, MAX_FRAMES, "")}
+    limits: Joints = {"hold": (*HOLD, ""), "frames": (1, MAX_FRAMES, "")}
     try:
         keys = [
             {**clamp({n: v for n, v in key.items() if n != "pose"}, limits)}

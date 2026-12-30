@@ -165,6 +165,9 @@ MANIFEST: tuple[str, ...] = (
     # run on another pin; `toolchain` takes one per run, devkit's `worktree_env` per cut.
     "scripts/hooks/sibling_pins.py",
     "scripts/hooks/tests/test_sibling_pins.py",
+    # The rebuild of a `.venv` the Python pin has moved past; `toolchain` imports it.
+    "scripts/hooks/venv_pin.py",
+    "scripts/hooks/tests/test_venv_pin.py",
     # A program's runtime errors in one shape, and the `scripts/health.py` contract read
     # off them: imported by the project's own code, so it travels with the harness.
     "scripts/hooks/runtime_errors.py",
@@ -381,6 +384,8 @@ RETIRED_PATHS: tuple[str, ...] = (
 # for most consumers and absent from every MANIFEST entry.
 FRONTEND_GATE = "frontend"
 DEFAULT_FRONTEND_SRC = "frontend/src/"
+# On with the frontend tier too, for its files named from the repo root on both sides.
+FRONTEND_ROOT_GATE = "frontend-root"
 # The `[desktop]` tier's gate. Its entries are named from the repo root on both sides,
 # so the prefix is empty and `source_map` never needs a translation for them.
 DESKTOP_GATE = "desktop"
@@ -398,6 +403,9 @@ GATED_MANIFEST: dict[str, tuple[str, ...]] = {
     # contract (`tests/test_worktree_port.py`), so it drops into any Vite project, and
     # held equal to `scripts/hooks/worktree_tiers.py` by the same test.
     "frontend": ("worktreePort.ts", "worktreePort.test.ts"),
+    # How a session puts what it changed on screen, in place of starting a dev server
+    # (`app_views.py`). Meaningless where there is no frontend to show.
+    "frontend-root": (".claude/skills/show/SKILL.md",),
     # How a desktop app is linted, tested, packed and published -- the one copy of that
     # recipe every desktop project shares, so a fix to the release reaches all of them on
     # their next `--pull` rather than staying in whichever template rendered them.

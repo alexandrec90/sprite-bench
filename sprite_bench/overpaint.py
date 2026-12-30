@@ -110,7 +110,8 @@ def window_around(masks: list[np.ndarray], screen: tuple[int, int]) -> Window:
 def painting_size(window: Window) -> tuple[int, int]:
     wide, tall = window[2] - window[0], window[3] - window[1]
     grow = (PIXELS / (wide * tall)) ** 0.5
-    return tuple(max(BLOCK, round(side * grow / BLOCK) * BLOCK) for side in (wide, tall))
+    across, down = (max(BLOCK, round(side * grow / BLOCK) * BLOCK) for side in (wide, tall))
+    return across, down
 
 
 def _picture(values: np.ndarray, size: tuple[int, int]) -> Image.Image:

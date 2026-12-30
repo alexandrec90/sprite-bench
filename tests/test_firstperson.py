@@ -38,7 +38,7 @@ from sprite_bench.handscli import (
 )
 from sprite_bench.library import read_library
 from sprite_bench.movefiles import held_weapon
-from sprite_bench.painters import Brief
+from sprite_bench.painters import ART, Brief
 from sprite_bench.viewmoves import WEAVE
 from sprite_bench.weapons import WEAPONS
 
@@ -199,8 +199,8 @@ def test_a_bright_painted_rim_does_not_reach_the_hand():
 def test_a_painters_light_is_taken_out_but_markings_stay():
     views = arm_views()
     frames = []
-    for view, share, side in zip(views, (1.0, 0.45), (1, -1), strict=True):
-        lit = share * np.exp(0.6 * side * view.normal[..., 0])[..., None]
+    for view, light, side in zip(views, (1.0, 0.45), (1, -1), strict=True):
+        lit = light * np.exp(0.6 * side * view.normal[..., 0])[..., None]
         frame = np.ones((*view.mask.shape, 4))
         frame[..., :3] = np.array([0.5, 0.3, 0.2]) * lit
         frame[500:520, :, :3] *= 0.3  # a dirty band around the arm
@@ -288,4 +288,5 @@ def test_options():
     parser = argparse.ArgumentParser()
     add_hands(parser)
     assert parser.parse_args([]).holding == "none"
+    assert parser.parse_args([]).style == ART  # a brief's own default is the creatures' style
     assert callable(hands_command) and callable(view_motion)

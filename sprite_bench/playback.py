@@ -65,8 +65,8 @@ def _curve(times: list[int], values: np.ndarray, loop: bool) -> PchipInterpolato
         # One frame leads from the last pose back into the first.
         ats = np.concatenate([np.array(times) + turn * (last + 1) for turn in (-1, 0, 1)])
         return PchipInterpolator(ats, np.concatenate([values] * 3))
-    ats = [-1, *times, last + 1]
-    return PchipInterpolator(ats, np.concatenate([values[:1], values, values[-1:]]))
+    held = np.concatenate([values[:1], values, values[-1:]])
+    return PchipInterpolator([-1, *times, last + 1], held)
 
 
 def play(move: Move, weapon: Weapon | None) -> list[Frame]:
@@ -78,7 +78,9 @@ def play(move: Move, weapon: Weapon | None) -> list[Frame]:
     values = np.array([[{**rest, **step.pose}[n] for n in rest] for step in move.steps])
     curve = _curve(times, values, move.loop)
     trail = np.array([TRAIL.get(n.rpartition("_")[0], 0.0) for n in rest])
-    holds = [step.hold for step, count in zip(move.steps, counts, strict=True) for _ in range(count)]
+    holds = [
+        step.hold for step, count in zip(move.steps, counts, strict=True) for _ in range(count)
+    ]
     frames = []
     for at, hold in enumerate(holds):
         # What trails catches up by the end, or the next movement would start with a jump.

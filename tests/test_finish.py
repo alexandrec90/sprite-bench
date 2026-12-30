@@ -6,7 +6,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from sprite_bench.finish import eight_way, export, load_frames, share_palette, shrink
+from sprite_bench.finish import (
+    eight_way,
+    export,
+    load_frames,
+    resize_soft,
+    share_palette,
+    shrink,
+)
 
 
 def frames(count=5):
@@ -29,6 +36,19 @@ def test_shrink_gives_hard_edges_without_dark_fringes():
     assert small[small[..., 3] == 1][:, :3] == pytest.approx(
         np.tile([0.9, 0.5, 0.2], (int(small[..., 3].sum()), 1)), abs=0.001
     )
+
+
+def test_a_soft_edge_fades_without_showing_the_backdrop():
+    frame = np.full((40, 40, 4), [1.0, 1.0, 1.0, 0.0])
+    frame[8:33, 8:33] = [0.9, 0.5, 0.2, 1]
+    out = resize_soft(frame, 0.8)
+    assert out.shape == (32, 32, 4)
+    fading = (out[..., 3] > 0) & (out[..., 3] < 1)
+    assert fading.any() and out[16, 16, 3] == 1 and out[0, 0, 3] == 0
+    assert out[fading][:, :3] == pytest.approx(
+        np.tile([0.9, 0.5, 0.2], (int(fading.sum()), 1)), abs=0.001
+    )
+    assert not resize_soft(np.zeros((10, 10, 4)), 0.5).any()
 
 
 def test_palette_is_shared_and_bounded():

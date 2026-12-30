@@ -17,7 +17,7 @@ from sprite_bench.templates import Ellipsoid, half_extent
 from sprite_bench.weapons import Hold, Weapon, moved
 
 FINGERS = ("thumb", "index", "middle", "ring", "little")
-# joint: (lowest, highest, what a positive value does), as in gestures.py
+# joint: (lowest, highest, what a positive value does), as in joints.py
 Joints = dict[str, tuple[float, float, str]]
 
 

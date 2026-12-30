@@ -50,7 +50,7 @@ class PaintJob:
 
     prompt: str
     negative: str
-    guide: str
+    guide: str | None  # none for a picture that no template holds, such as a window
     size: tuple[int, int]
     seed: int = 1
     steps: int = 28
@@ -79,21 +79,24 @@ def build_workflow(job: PaintJob) -> dict[str, dict]:
     add("vae", "VAELoader", vae_name=VAE)
     add("positive", "CLIPTextEncode", text=job.prompt, clip=["model", 1])
     add("negative", "CLIPTextEncode", text=job.negative, clip=["model", 1])
-    add("guide", "LoadImage", image=job.guide)
-    add("control_file", "ControlNetLoader", control_net_name=CONTROLNET)
-    add("control", "SetUnionControlNetType", control_net=["control_file", 0], type="depth")
-    add(
-        "guided",
-        "ControlNetApplyAdvanced",
-        positive=["positive", 0],
-        negative=["negative", 0],
-        control_net=["control", 0],
-        image=["guide", 0],
-        strength=job.control_strength,
-        start_percent=0.0,
-        end_percent=job.control_end,
-        vae=["vae", 0],
-    )
+    wanted, unwanted = ["positive", 0], ["negative", 0]
+    if job.guide:
+        add("guide", "LoadImage", image=job.guide)
+        add("control_file", "ControlNetLoader", control_net_name=CONTROLNET)
+        add("control", "SetUnionControlNetType", control_net=["control_file", 0], type="depth")
+        add(
+            "guided",
+            "ControlNetApplyAdvanced",
+            positive=["positive", 0],
+            negative=["negative", 0],
+            control_net=["control", 0],
+            image=["guide", 0],
+            strength=job.control_strength,
+            start_percent=0.0,
+            end_percent=job.control_end,
+            vae=["vae", 0],
+        )
+        wanted, unwanted = ["guided", 0], ["guided", 1]
     model = "model"
     if job.reference:
         add("reference", "LoadImage", image=job.reference)
@@ -128,8 +131,8 @@ def build_workflow(job: PaintJob) -> dict[str, dict]:
         "sample",
         "KSampler",
         model=[model, 0],
-        positive=["guided", 0],
-        negative=["guided", 1],
+        positive=wanted,
+        negative=unwanted,
         latent_image=[latent, 0],
         seed=job.seed,
         steps=job.steps,

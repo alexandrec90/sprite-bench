@@ -4,8 +4,9 @@ are kept as JSON in `runs/motions/view/<what is held>/`."""
 import json
 from pathlib import Path
 
-from sprite_bench.gestures import CUSTOM, HOLD, NAME, read_number
+from sprite_bench.gestures import CUSTOM, NAME
 from sprite_bench.grasp import joints_of
+from sprite_bench.joints import HOLD, read_number
 from sprite_bench.playback import Move, Step
 from sprite_bench.viewmoves import built_in
 from sprite_bench.weapons import WEAPONS, Weapon

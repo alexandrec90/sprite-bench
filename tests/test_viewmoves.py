@@ -1,13 +1,14 @@
 """First-person movements: built in, from files, and from words."""
 
+import itertools
 import json
 
 import pytest
 
 from sprite_bench import viewwords
 from sprite_bench.choreographer import NoAnswer, clamp
-from sprite_bench.gestures import read_number
 from sprite_bench.grasp import joints_of, rest_pose
+from sprite_bench.joints import read_number
 from sprite_bench.movefiles import (
     HOLDING,
     check_move_name,
@@ -67,7 +68,7 @@ def test_play_fills_in_the_frames_between():
 def test_a_movement_flows_through_a_pose_on_its_way():
     move = Move((Step({"up_r": 0.0}), Step({"up_r": 0.1}, 3), Step({"up_r": 0.2}, 3)))
     ups = [f.pose["up_r"] for f in play(move, None)]
-    steps = [b - a for a, b in zip(ups[:-1], ups[1:], strict=True)]
+    steps = [b - a for a, b in itertools.pairwise(ups)]
     assert min(steps[2:4]) > max(steps[0], steps[-1])  # fastest there, not standing still
 
 
@@ -131,7 +132,7 @@ def test_movements_the_hands_cannot_make_are_refused(data, message):
 def test_names():
     assert check_move_name("reload", "none") == "reload"
     for name in ("Bad Name", "punch"):
-        with pytest.raises(ValueError, match="movement's name|already exists"):
+        with pytest.raises(ValueError, match=r"movement's name|already exists"):
             check_move_name(name, "none")
     with pytest.raises(ValueError, match="nothing called"):
         held_weapon("banana")

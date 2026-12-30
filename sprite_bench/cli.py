@@ -1,4 +1,7 @@
-"""Command line: `sprite-bench guide | run | animate | hands | motion | check | dashboard`."""
+"""Command line: `sprite-bench <command>`.
+
+guide | run | animate | hands | motion | painterly | look | check | dashboard
+"""
 
 import argparse
 import sys
@@ -14,8 +17,10 @@ from sprite_bench.gestures import check_name, save_gesture
 from sprite_bench.gore import parse_color
 from sprite_bench.handscli import add_hands, hands_command, view_motion
 from sprite_bench.library import read_record, write_record
+from sprite_bench.look import draw_body
 from sprite_bench.motion import NAMES
 from sprite_bench.movefiles import HOLDING
+from sprite_bench.painterly import FLATS, LOOK, WALL, Trial, run_painterly
 from sprite_bench.painters import DEFAULT_SUBJECT, PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
 
@@ -93,6 +98,36 @@ def _add_animate(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--blood", default="960808", help="blood colour, such as 960808 or 2faa20")
 
 
+def angle_list(text: str) -> tuple[int, ...]:
+    try:
+        return tuple(dict.fromkeys(int(part) for part in text.split(",")))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a comma list of degrees: {text}") from None
+
+
+def _add_painterly(sub: argparse.ArgumentParser) -> None:
+    sub.set_defaults(height=500)
+    sub.add_argument("--painter", choices=sorted(PAINTERS), default="sdxl-sheet")
+    sub.add_argument("--animation", default="attack", help="the one movement to try")
+    sub.add_argument("--angles", type=angle_list, default=(45, 135), help="comma list, 0 to 180")
+    sub.add_argument("--tweens", type=int, default=2, help="frames between two key poses")
+    sub.add_argument(
+        "--change", type=float, default=0.5, help="how much a repainted key changes, 0-1"
+    )
+    sub.add_argument(
+        "--heal", type=float, default=0.3, help="the same for the frames in between; 0 for none"
+    )
+    sub.add_argument(
+        "--likeness", type=float, default=0.75, help="how hard the standing painting steers it, 0-1"
+    )
+    sub.add_argument("--look", default=LOOK, help="the style of everything, in words")
+    sub.add_argument("--flat", dest="flats", nargs="*", default=FLATS, help="flat pictures to hang")
+    sub.add_argument("--wall", default=WALL, help="what they hang on")
+    sub.add_argument(
+        "--source", type=Path, metavar="FOLDER", help="use the painting of this earlier result"
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sprite-bench", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -105,13 +140,16 @@ def build_parser() -> argparse.ArgumentParser:
     guide = commands.add_parser("guide", help="write the guide sheet and a prompt for a chat model")
     run = commands.add_parser("run", help="paint, correct, finish and compare")
     animate = commands.add_parser("animate", help="paint once, export every animation")
-    for sub in (guide, run, animate):
+    painterly = commands.add_parser(
+        "painterly", help="try one movement large and in full colour, carried and repainted"
+    )
+    for sub in (guide, run, animate, painterly):
         sub.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
         sub.add_argument("--subject", default=DEFAULT_SUBJECT, help="what to paint, in words")
         sub.add_argument("--out", type=Path, help="output folder; default runs/<time>")
     for sub in (guide, run):
         sub.add_argument("--pose", default="stand")
-    for sub in (run, animate):
+    for sub in (run, animate, painterly):
         _add_painting(sub)
     run.add_argument(
         "--painters", type=painter_list, default=tuple(PAINTERS), help="comma list or all"
@@ -121,6 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--colors", type=int, default=32)
     _add_animate(animate)
+    _add_painterly(painterly)
     add_hands(commands.add_parser("hands", help="first-person arms, weapons and spells"))
     motion = commands.add_parser("motion", help="turn words into a new movement, and preview it")
     motion.add_argument("--subject", required=True, help="the movement, in words")
@@ -132,6 +171,10 @@ def build_parser() -> argparse.ArgumentParser:
     motion.add_argument("--height", type=int, default=96, help="standing height of the preview")
     motion.add_argument("--model", default=MODEL, help="which Claude writes it")
     motion.add_argument("--out", type=Path, help="preview folder; default runs/<time>")
+    look = commands.add_parser("look", help="draw a bare body and its movements, unpainted")
+    look.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
+    look.add_argument("--animations", type=animation_list, default=NAMES, help="comma list or all")
+    look.add_argument("--out", type=Path, help="folder; default logs/look/<template>")
     return parser
 
 
@@ -163,7 +206,7 @@ def _brief(args: argparse.Namespace) -> Brief:
 
 def _record(args: argparse.Namespace, folder: Path) -> None:
     settings = {k: v for k, v in vars(args).items() if k not in ("command", "out")}
-    paints = args.command in ("run", "animate")
+    paints = args.command in ("run", "animate", "painterly")
     painting = {"checkpoint": Settings().checkpoint} if paints else {}
     write_record(folder, {"kind": args.command, **painting, **settings})
 
@@ -211,6 +254,14 @@ def _motion(args: argparse.Namespace, folder: Path) -> int:
     return 0
 
 
+def _look(args: argparse.Namespace, folder: Path) -> int:
+    del folder  # not a result, so it stays out of `runs/` and the dashboard
+    out = args.out or Path("logs") / "look" / args.template
+    for path in draw_body(args.template, args.animations, out):
+        print(path.resolve())
+    return 0
+
+
 def _animate(args: argparse.Namespace, folder: Path) -> int:
     if args.source is not None:
         _take_over(args)
@@ -233,6 +284,32 @@ def _animate(args: argparse.Namespace, folder: Path) -> int:
     return 0
 
 
+def _painterly(args: argparse.Namespace, folder: Path) -> int:
+    if args.source is not None:
+        _take_over(args)
+    trial = Trial(
+        template=args.template,
+        painter=args.painter,
+        animation=args.animation,
+        angles=args.angles,
+        height=args.height,
+        tweens=args.tweens,
+        change=args.change,
+        heal=args.heal,
+        likeness=args.likeness,
+        look=args.look,
+        flats=tuple(args.flats),
+        wall=args.wall,
+        source=args.source,
+    )
+    brief = _brief(args)
+    _record(args, folder)
+    for method, by_angle in run_painterly(trial, brief, folder, Comfy(Settings())).items():
+        print(f"{method:10} paint drift by angle: {by_angle}")
+    print(f"open {(folder / 'index.html').resolve()}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "check":
@@ -247,8 +324,15 @@ def main(argv: list[str] | None = None) -> int:
             _record(args, folder)
             print(f"wrote {folder.resolve()}")
             return 0
-        run = {"animate": _animate, "hands": hands_command, "motion": _motion, "run": _run}
-        return run[args.command](args, folder)
+        does = {
+            "animate": _animate,
+            "hands": hands_command,
+            "look": _look,
+            "motion": _motion,
+            "painterly": _painterly,
+            "run": _run,
+        }
+        return does[args.command](args, folder)
     except (ComfyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

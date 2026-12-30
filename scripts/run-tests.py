@@ -6,9 +6,11 @@ Same contract as `lint-all.py`: the agent fixing a failure reads
 broken test cannot flood the artifact and bury the other twenty.
 
 **The default is the tests named by what changed**, not the suite: every file
-changed since the branch left `origin/<default>`, mapped to `tests/test_<stem>.py`,
-plus `CONTRACT_TESTS`, which read every module and instruction file. Where `.devkit.toml` turns the `[frontend]` tier on, a changed source under its `src`
-runs `vitest related` instead, which follows the imports to the tests that reach it.
+changed since the branch left `origin/<default>`, mapped to `tests/test_<stem>.py`
+and to each test holding a `# run-tests: reads <path>` line that covers it,
+plus `CONTRACT_TESTS`, which read every module and instruction file. Where
+`.devkit.toml` turns the `[frontend]` tier on, a changed source under its `src` runs
+`vitest related` instead, which follows the imports to the tests that reach it.
 Where it turns the `[desktop]` tier on, a changed C# source runs the solution's tests
 through `scripts/desktop.py test`, and so does every whole-suite run, on Windows alone.
 Named test files run with the contract tests too, unless `--only` says just these.
@@ -57,6 +59,15 @@ FULL_SUITE_ENV = ("CI", "PRE_COMMIT")
 # Where a changed module's test is looked for: the project's suite, then the vendored
 # tier's beside the scripts it tests.
 TEST_DIRS = ("tests", "scripts/hooks/tests")
+# How a test says which files that are not its module it reads: a line of its own holding
+# `# run-tests: reads stacks/ .env.example`, repo-relative, a directory ending in a slash.
+# No file name leads from a compose file to the test that checks every stack, so a change
+# to one alone ran nothing that reads it (homelab, a806f1b9).
+READS = re.compile(r"^# run-tests: reads (.+)$", re.M)
+READS_HINT = (
+    "run-tests:   a test that reads one runs for it once it holds the line"
+    " `# run-tests: reads <path>` (a directory ends in /)"
+)
 # The vendored tests that hold every module and instruction file to a contract -- the
 # 500-line ceiling on `CLAUDE.md` and the rules, the structure ratchet, a test for each
 # public symbol -- so no changed file's name maps to them, and a run of "the tests for
@@ -109,8 +120,14 @@ MAX_LINES_PER_FAILURE = 25
 # because `stop.py` calls this script with explicit targets (the changed files under
 # tests/): editing a helper that holds no tests of its own — a conftest.py, a support
 # module — collects nothing, and reporting that as a failure blocks the stop with "no
-# tests ran", which no source edit can resolve.
+# tests ran", which no source edit can resolve. A named test file is another matter: see
+# `nothing_ran`.
 PYTEST_NO_TESTS_COLLECTED = 5
+
+# A test marked for a tier `scripts/e2e.py` runs, which `addopts` deselects here, and the
+# command that runs it.
+TIER_MARK = re.compile(r"^\s*(?:@|\w+\s*=.*?)?pytest\.mark\.(ci_e2e|local)\b", re.M)
+TIERS = {"ci_e2e": "python scripts/e2e.py --ci", "local": "python scripts/e2e.py"}
 
 
 # An SGR escape sequence. A scheduled job runs under `FORCE_COLOR`, so pytest colours
@@ -288,19 +305,43 @@ def tests_for(paths: list[str], root: Path = REPO_ROOT) -> tuple[list[str], list
     """`(test files to run, changed files that name none)`.
 
     A test file names itself; any other `.py` names `test_<stem>.py` in each of
-    `TEST_DIRS` with hyphens read as underscores, when that file exists. Everything
-    else -- a document, a migration, a module with no test of its own -- is reported so
-    the caller can see what the run did not cover.
+    `TEST_DIRS` with hyphens read as underscores, when that file exists. Any file also
+    names the tests that declare they read it (`READS`). Everything else -- a document,
+    a migration, a module with no test of its own -- is reported so the caller can see
+    what the run did not cover.
     """
     tests: list[str] = []
     unnamed: list[str] = []
+    readers = reading_tests(root)
     for path in paths:
         posix = path.replace("\\", "/")
         found = [name for name in _named_tests(posix) if (root / name).is_file()]
-        tests.extend(name for name in found if name not in tests)
+        found += [name for name, reads in readers.items() if is_read(posix, reads)]
+        tests.extend(name for name in dict.fromkeys(found) if name not in tests)
         if not found:
             unnamed.append(posix)
     return tests, unnamed
+
+
+def declared_reads(text: str) -> list[str]:
+    """Every path a test file's `READS` lines name."""
+    return [path for line in READS.findall(text) for path in line.split()]
+
+
+def is_read(posix: str, reads: list[str]) -> bool:
+    """`posix` is one of `reads`, or under one that ends in a slash."""
+    return any(posix == read or (read.endswith("/") and posix.startswith(read)) for read in reads)
+
+
+def reading_tests(root: Path) -> dict[str, list[str]]:
+    """Each test file under `TEST_DIRS` that declares what it reads -> those paths."""
+    found: dict[str, list[str]] = {}
+    for folder in TEST_DIRS:
+        for test in sorted((root / folder).rglob("test_*.py")):
+            reads = declared_reads(test.read_text(encoding="utf-8", errors="replace"))
+            if reads:
+                found[test.relative_to(root).as_posix()] = reads
+    return found
 
 
 def contracts_beyond(targets: list[str], root: Path = REPO_ROOT) -> list[str]:
@@ -663,7 +704,9 @@ def _run_whole(cmd: list[str], targets: list[str], only: bool) -> int:
     """The suite, or the named pytest targets, with the contract tests unless `only` says
     just those; the desktop tests ride with the suite."""
     groups = [targets] if only else explicit_runs(targets, REPO_ROOT)
-    failures = [run_pytest(cmd + group) for group in groups]
+    for note in tier_notes(targets, REPO_ROOT):
+        print(note)
+    failures = [run_pytest(cmd + group, group) for group in groups]
     if not targets and harness_tier(REPO_ROOT, "desktop"):
         failures.append(run_desktop(REPO_ROOT))
     return _finish(failures, scope_note(groups))
@@ -688,6 +731,8 @@ def _plan_changed(root: Path) -> tuple[list[str], list[str], list[str], bool] | 
         targets = with_contracts(targets, root)
     for path in unnamed:
         print(f"run-tests:   no test named for {path}")
+    if unnamed:
+        print(READS_HINT)
     return targets, front, [owed] if owed else [], bool(desktop)
 
 
@@ -755,8 +800,49 @@ def echo_in_ci(artifact: Path) -> None:
     print("::endgroup::")
 
 
-def run_pytest(cmd: list[str]) -> str:
-    """Run pytest; the artifact's text for a failure, empty for a pass."""
+def tier_notes(named: list[str], root: Path = REPO_ROOT) -> list[str]:
+    """A line for each named file holding tests `addopts` deselects, saying what runs them.
+
+    None where the caller chose the marks itself with `-m`."""
+    notes = []
+    for path in dict.fromkeys(t.split("::")[0] for t in named if "-m" not in named):
+        if not path.endswith(".py") or not (root / path).is_file():
+            continue
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+        for tier in sorted(set(TIER_MARK.findall(text))):
+            notes.append(
+                f"run-tests: {path} holds tests marked {tier}, which this run leaves out: "
+                f"{TIERS[tier]} {path} runs them"
+            )
+    return notes
+
+
+def nothing_ran(named: list[str]) -> str:
+    """The artifact's text when pytest ran no test of a run that named test files, else "".
+
+    Such a run read "passed": a tvshell fixer's reproduction, load test and mutation check
+    of a file whose every test is `ci_e2e` had each run nothing (b426d1f1). A named file
+    that holds no tests by its name, a `conftest.py` or `support.py`, stays a pass. Pure.
+    """
+    tests = [t for t in named if Path(t.split("::")[0]).name.startswith("test_")]
+    if not tests:
+        return ""
+    return "\n".join(
+        [
+            "# source: scripts/run-tests.py",
+            f"NO TEST RAN in {' '.join(tests)}: nothing was tested, so this is no pass.",
+            "# every test there was deselected, by the marks `addopts` leaves out or by an option",
+            *(
+                f"# marked {tier}, they run with: {run} {' '.join(tests)}"
+                for tier, run in TIERS.items()
+            ),
+        ]
+    )
+
+
+def run_pytest(cmd: list[str], named: list[str] | None = None) -> str:
+    """Run pytest; the artifact's text for a failure, empty for a pass. `named` is what the
+    caller asked for by name, which must have run something (`nothing_ran`)."""
     print(f"run-tests: {' '.join(cmd[2:])}")
     with tempfile.TemporaryDirectory(prefix="pytest-", ignore_cleanup_errors=True) as basetemp:
         run = with_basetemp(cmd, basetemp)
@@ -768,7 +854,9 @@ def run_pytest(cmd: list[str]) -> str:
     raw = (result.stdout or "") + (result.stderr or "")
     for line in durations_report(raw):
         print(line)
-    if result.returncode in (0, PYTEST_NO_TESTS_COLLECTED):
+    if result.returncode == PYTEST_NO_TESTS_COLLECTED:
+        return nothing_ran(named or [])
+    if result.returncode == 0:
         return ""
     body = cap_failure_blocks(filter_output(raw))
     # Never leave the agent with nothing: if filtering stripped everything (an

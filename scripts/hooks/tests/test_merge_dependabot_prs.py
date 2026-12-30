@@ -295,6 +295,18 @@ def test_a_superseded_cancelled_gate_run_does_not_strand_a_green_pr():
     assert len(run.merges()) == 1, run.calls
 
 
+@pytest.mark.parametrize(
+    ("conclusion", "merged"), [("success", 1), ("failure", 0), (None, 0), ("", 0)]
+)
+def test_a_check_is_finished_once_it_has_a_conclusion(conclusion, merged):
+    """homelab #95: GitHub left a passed job at `in_progress` in a run it called complete
+    and green, and every sweep for nine hours said "still in_progress"."""
+    checks = [{"id": 1, "name": "Drift", "status": "in_progress", "conclusion": conclusion}]
+    run = FakeRun(world(**{"check-runs": {"check_runs": checks}}))
+    assert merger.main(env(), run) == 0
+    assert len(run.merges()) == merged, run.calls
+
+
 def test_a_newer_failed_run_still_blocks_over_an_older_pass():
     """The newest run decides in both directions: a re-run that failed is a failure."""
     checks = [
@@ -1287,6 +1299,19 @@ def test_every_gate_completion_gets_a_run_of_its_own():
     replaced a passing one's, and `green` stayed behind a commit that passed."""
     text = AUTOMERGE_WORKFLOW.read_text(encoding="utf-8")
     assert "group: dependabot-automerge-${{ github.event.workflow_run.head_sha" in text
+
+
+def test_tidy_installs_without_a_sibling_checkout():
+    """bfe91285: ibkr_trader's `../data-lake` is a path dependency, and this job checks out
+    the project alone, so a plain `uv sync` died reading its metadata after every merge and
+    `main` was gated untidied. Taken from the lock with no local package, nothing on disk
+    outside the checkout is read. `UV_NO_SYNC` keeps `uv run`, a hook's own included, from
+    resolving again and dying there instead."""
+    job = _job("tidy")
+    [sync] = [line for line in job.splitlines() if "run: uv sync" in line]
+    assert {"--frozen", "--no-install-local", "--all-extras", "--all-groups"} <= set(sync.split())
+    step = job.split("- name: Format, reconcile and mirror", 1)[1].split("- name:", 1)[0]
+    assert 'UV_NO_SYNC: "1"' in step
 
 
 def test_the_gate_starts_even_when_tidying_failed():

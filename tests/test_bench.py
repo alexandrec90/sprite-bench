@@ -119,6 +119,21 @@ def test_every_painter_returns_guide_sized_frames(views, concept, sheet):
         assert [f.shape for f in made] == [(*v.mask.shape, 4) for v in views], name
 
 
+@pytest.mark.parametrize("name", ["sdxl-sheet", "sdxl-sheet-ref"])
+def test_a_sheet_follows_the_style_unless_its_words_are_given_whole(views, concept, name):
+    brief = Brief("a newt", reference=concept)
+    wanted = {
+        painters.STYLE: brief,
+        "in chalk": replace(brief, style="in chalk"),
+        "one open palm": replace(brief, style="in chalk", sheet="one open palm"),
+    }
+    for words, asked in wanted.items():
+        comfy = StubComfy()
+        PAINTERS[name].paint(views, asked, comfy)
+        assert comfy.jobs[0].prompt.endswith(words)
+    assert comfy.jobs[0].prompt == "one open palm"
+
+
 @pytest.mark.parametrize("name", ["sdxl-sheet-ref", "sdxl-views-ref", "import", "import-refined"])
 def test_missing_images_are_reported_as_a_gap(views, name):
     with pytest.raises(MissingInput, match="--"):

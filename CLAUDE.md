@@ -6,7 +6,7 @@ Test bench for making consistent multi-angle 2.5D game sprites from primitive 3D
 
 | Layer | Choice |
 | --- | --- |
-| Language | Python 3.12 |
+| Language | Python 3.14 |
 | Tests | pytest |
 | Lint | ruff |
 

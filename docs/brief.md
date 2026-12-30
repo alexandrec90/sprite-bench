@@ -51,6 +51,10 @@ perspective. That is only a sketch: every frame is then painted whole over it.
 | Movements come from Claude as joint angles, not from an image or video model | Drawn frames would bring back the flicker that carrying one painting avoids |
 | Claude is never told what a creature looks like | Monsters trip content filters, often without a reason given; it gets the movement's words and the joints only |
 | Claude is reached through its signed-in command | No API key to keep on this PC |
+| New bodies are data, made through a skill and not the dashboard | They are few, much depends on each, and they need rounds of looking and correcting |
+| Bodies and skill-made movements are kept in the repository | They are for good, and the tests then check every one |
+| A walk is worked out from where the feet should be | Hand-posed legs slide, most of all with eight of them |
+| Loose paint that clearly matches the leg stays off the hand | A trouser edge beside the hand rose with it in a wave |
 | The dashboard runs jobs one at a time, each as its own command | They share one graphics card, and a crash or a cancel then ends only that job |
 | First-person hands are painted open, palm and back, not once from the eye | Moving fingers and wrists show every side; one painting would leave holes |
 | Their edges are not painted | SDXL took the overlapping fingers for a glove; both faces' paint reaches round |
@@ -75,6 +79,9 @@ Training a model, and exporting to an engine's archive.
 - Does one five-figure image agree with itself better than five separate, larger images?
 - Is SDXL's look good enough, or is an imported concept or sheet needed?
 - How much do features outside the guide (horns, spikes) still jump between angles?
+- Can a painted look survive motion? Enemies must be seen from all sides, and flat things
+  such as windows and paintings should match them. `painterly` compares carrying one
+  painting with repainting the key poses.
 - Which sprite height hides the remaining mismatch while keeping the detail wanted?
 
 ## Milestones

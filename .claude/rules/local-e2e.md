@@ -64,7 +64,9 @@ of use. The same job runs `scripts/deploy.py`, when origin's default branch has 
 every fire, idle or not, in a detached tree at origin's tip, once per tip, with
 `DEVKIT_DEPLOY=1` and the machine's Python (`deploy_merged.py` in devkit). So the script
 is stdlib-only or hands itself to the project's toolchain, does nothing when what is
-installed is already that tip, and is safe while someone is using the PC. Exit non-zero
+installed is already that tip, and is safe while someone is using the PC. To wait, while a
+session tries its branch say, it exits with the code in `DEVKIT_DEPLOY_LATER` when that is
+set, and is asked again at the next fire: bound that wait in the script. Exit non-zero
 for a failed install; it is retried an hour on, and a red one sends this project's
 fixer, which installs it over SSH as an administrator where it needs one: the job never
 runs merged code elevated.
@@ -100,20 +102,23 @@ never from the code you are about to change:
 | Key | |
 | --- | --- |
 | `request`, `symptom`, `asked` | the owner's words, and the date |
-| `run` | commands that measure the symptom on the real machine, each value printed as a `name = value` line; `{checkout}`, `{work}`, `{python}` and `{home}` are filled in |
+| `run` | commands that measure the symptom on the real machine, each value printed as a `name = value` line; `{checkout}`, `{deployed}`, `{work}`, `{python}` and `{home}` are filled in. Read what the installed program writes (`logs/`) under `{deployed}`: a fixer measures its worktree as `{checkout}`, which has none of it. One that counts events in a log counts from `DEVKIT_ACCEPTANCE_SINCE`, this machine's last clean install (local time, ISO; unset when none), or an event the fix ended keeps it red for good |
 | `[measure.<name>]` | the pass condition, as numbers: `max`, `min`, `below`, `above` |
 | `on` | the hostname, when only one machine can measure it; above the first `[measure]` table, like every key but the bounds |
 | `owner_switch` | for what the owner may switch off on purpose: commands printing `on = 0` while it is off, `on = 1` while on; off, the check is neither measured nor red |
-| `case` | for a symptom only the owner's own use brings about: the `[measure.<name>]`, bounded by `min`, that counts it. While that count alone is short, the check waits, red only once the symptom shows or two weeks pass. Any other bound that is short is red at once, so put no `min` on a second count of the same use |
+| `case` | for a symptom only the owner's own use brings about: the `[measure.<name>]`, bounded by `min`, that counts it. While that count alone is short, the check waits, red only once the symptom shows or two weeks pass (`case_days`, at most 60, for a rarer case). Any other bound that is short is red at once, so put no `min` on a second count of the same use |
+| `needs` | the containers another project runs that the check reads, by name (`needs = ["ibkr_trader-db-1"]`): a miss while one is down is measured again on the next run, red only after a day |
 
 The same job hands each new or edited check to a checker session (devkit's
 `scripts/acceptance.py`). That session sees only the request and the check, measures it,
 and judges whether it measures what the owner asked. Only its pass closes the request,
 and the owner gets its numbers. A fail comes back as a `health::check::<project>::<id>`
 red. A fixer sent at one fixes the system and never loosens the check, unless the red
-says the fault is the check itself: then it makes the check measure the request, every
-bound kept or tightened, and a checker judges that edit. The second fail goes to the
-owner. A passed check is measured again on every fire. Measuring the symptom before the
+says the fault is the check itself: then it repairs the command that broke, or makes the
+check measure the request, every bound kept or tightened, and a checker judges that edit.
+A check red only over an event older than the fix's install has its start moved to that
+install, and nothing else.
+The second fail goes to a devkit session. A passed check is measured again on every fire. Measuring the symptom before the
 fix is research, and allowed. "Should work" is not a result.
 
 **Measure the symptom on the owner's real content, never on a stand-in.** A speaker fix
