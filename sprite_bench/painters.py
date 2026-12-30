@@ -138,7 +138,9 @@ def paint_flat(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.
 def paint_sheet(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
     comfy = _need(comfy)
     guide = join([depth_image(v) for v in views])
-    return _cells(comfy.run(_job(comfy, brief, sheet_prompt(brief.subject, brief.style), guide)), views)
+    return _cells(
+        comfy.run(_job(comfy, brief, sheet_prompt(brief.subject, brief.style), guide)), views
+    )
 
 
 def paint_sheet_reference(views: list[View], brief: Brief, comfy: Comfy | None) -> list[np.ndarray]:
