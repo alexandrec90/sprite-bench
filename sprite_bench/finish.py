@@ -5,8 +5,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
-from sprite_bench.correct import to_array, to_image
+from sprite_bench.correct import bleed, to_array, to_image
 
 GIF_SCALE = 3
 BACKDROP = (58, 58, 66)
@@ -30,6 +31,28 @@ def shrink(frame: np.ndarray, factor: float) -> np.ndarray:
     out[solid, :3] = small[solid, :3] / small[solid, 3:]
     out[solid, 3] = 1
     return out
+
+
+def resize_soft(frame: np.ndarray, factor: float) -> np.ndarray:
+    """Scale by `factor` keeping every colour, with edges that fade over a pixel or two."""
+    solid = frame[..., 3] > 0.5
+    size = (max(1, round(frame.shape[1] * factor)), max(1, round(frame.shape[0] * factor)))
+    if not solid.any():
+        return np.zeros((size[1], size[0], 4))
+    # The fade is taken from inside the figure: just outside it lies the painter's backdrop.
+    alpha = np.clip(2 * ndimage.gaussian_filter(solid.astype(float), 1.0) - 1, 0, 1)
+    layers = np.dstack([bleed(frame)[..., :3], alpha])
+    return np.stack(
+        [
+            np.asarray(
+                Image.fromarray(layers[..., c].astype(np.float32)).resize(
+                    size, Image.Resampling.BICUBIC
+                )
+            )
+            for c in range(4)
+        ],
+        axis=-1,
+    ).clip(0, 1)
 
 
 def share_palette(frames: list[np.ndarray], colors: int) -> list[np.ndarray]:

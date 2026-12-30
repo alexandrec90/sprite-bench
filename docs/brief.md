@@ -51,6 +51,9 @@ Training a model, and exporting to an engine's archive.
 - Does one five-figure image agree with itself better than five separate, larger images?
 - Is SDXL's look good enough, or is an imported concept or sheet needed?
 - How much do features outside the guide (horns, spikes) still jump between angles?
+- Can a painted look survive motion? Enemies must be seen from all sides, and flat things
+  such as windows and paintings should match them. `painterly` compares carrying one
+  painting with repainting the key poses.
 - Which sprite height hides the remaining mismatch while keeping the detail wanted?
 
 ## Milestones

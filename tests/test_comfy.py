@@ -88,6 +88,12 @@ def test_workflow_links_all_resolve(extra):
     assert ("masked" in graph) == ("mask" in extra)
 
 
+def test_a_flat_picture_needs_no_guide():
+    graph = build_workflow(PaintJob(**{**vars(JOB), "guide": None}))
+    assert set(links(graph)) <= set(graph)
+    assert not {"guide", "control", "guided"} & set(graph)
+
+
 def test_denoise_only_applies_to_a_starting_image():
     text_only = build_workflow(PaintJob(**{**vars(JOB), "denoise": 0.4}))
     assert text_only["sample"]["inputs"]["denoise"] == 1.0

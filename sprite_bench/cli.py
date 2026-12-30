@@ -1,4 +1,4 @@
-"""Command line: `sprite-bench guide | run | animate | motion | check | dashboard`."""
+"""Command line: `sprite-bench guide | run | animate | motion | painterly | check | dashboard`."""
 
 import argparse
 import sys
@@ -14,6 +14,7 @@ from sprite_bench.gestures import check_name, save_gesture
 from sprite_bench.gore import parse_color
 from sprite_bench.library import read_record, write_record
 from sprite_bench.motion import NAMES
+from sprite_bench.painterly import FLATS, LOOK, WALL, Trial, run_painterly
 from sprite_bench.painters import DEFAULT_SUBJECT, PAINTERS, Brief
 from sprite_bench.templates import TEMPLATES
 
@@ -91,6 +92,36 @@ def _add_animate(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--blood", default="960808", help="blood colour, such as 960808 or 2faa20")
 
 
+def angle_list(text: str) -> tuple[int, ...]:
+    try:
+        return tuple(dict.fromkeys(int(part) for part in text.split(",")))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a comma list of degrees: {text}") from None
+
+
+def _add_painterly(sub: argparse.ArgumentParser) -> None:
+    sub.set_defaults(height=500)
+    sub.add_argument("--painter", choices=sorted(PAINTERS), default="sdxl-sheet")
+    sub.add_argument("--animation", default="attack", help="the one movement to try")
+    sub.add_argument("--angles", type=angle_list, default=(45, 135), help="comma list, 0 to 180")
+    sub.add_argument("--tweens", type=int, default=2, help="frames between two key poses")
+    sub.add_argument(
+        "--change", type=float, default=0.5, help="how much a repainted key changes, 0-1"
+    )
+    sub.add_argument(
+        "--heal", type=float, default=0.3, help="the same for the frames in between; 0 for none"
+    )
+    sub.add_argument(
+        "--likeness", type=float, default=0.75, help="how hard the standing painting steers it, 0-1"
+    )
+    sub.add_argument("--look", default=LOOK, help="the style of everything, in words")
+    sub.add_argument("--flat", dest="flats", nargs="*", default=FLATS, help="flat pictures to hang")
+    sub.add_argument("--wall", default=WALL, help="what they hang on")
+    sub.add_argument(
+        "--source", type=Path, metavar="FOLDER", help="use the painting of this earlier result"
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sprite-bench", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -103,13 +134,16 @@ def build_parser() -> argparse.ArgumentParser:
     guide = commands.add_parser("guide", help="write the guide sheet and a prompt for a chat model")
     run = commands.add_parser("run", help="paint, correct, finish and compare")
     animate = commands.add_parser("animate", help="paint once, export every animation")
-    for sub in (guide, run, animate):
+    painterly = commands.add_parser(
+        "painterly", help="try one movement large and in full colour, carried and repainted"
+    )
+    for sub in (guide, run, animate, painterly):
         sub.add_argument("--template", choices=sorted(TEMPLATES), default="humanoid")
         sub.add_argument("--subject", default=DEFAULT_SUBJECT, help="what to paint, in words")
         sub.add_argument("--out", type=Path, help="output folder; default runs/<time>")
     for sub in (guide, run):
         sub.add_argument("--pose", default="stand")
-    for sub in (run, animate):
+    for sub in (run, animate, painterly):
         _add_painting(sub)
     run.add_argument(
         "--painters", type=painter_list, default=tuple(PAINTERS), help="comma list or all"
@@ -119,6 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--colors", type=int, default=32)
     _add_animate(animate)
+    _add_painterly(painterly)
     motion = commands.add_parser("motion", help="turn words into a new movement, and preview it")
     motion.add_argument("--subject", required=True, help="the movement, in words")
     motion.add_argument("--save-as", required=True, help="its name, for --animations")
@@ -157,7 +192,7 @@ def _brief(args: argparse.Namespace) -> Brief:
 
 def _record(args: argparse.Namespace, folder: Path) -> None:
     settings = {k: v for k, v in vars(args).items() if k not in ("command", "out")}
-    paints = args.command in ("run", "animate")
+    paints = args.command in ("run", "animate", "painterly")
     painting = {"checkpoint": Settings().checkpoint} if paints else {}
     write_record(folder, {"kind": args.command, **painting, **settings})
 
@@ -225,6 +260,32 @@ def _animate(args: argparse.Namespace, folder: Path) -> int:
     return 0
 
 
+def _painterly(args: argparse.Namespace, folder: Path) -> int:
+    if args.source is not None:
+        _take_over(args)
+    trial = Trial(
+        template=args.template,
+        painter=args.painter,
+        animation=args.animation,
+        angles=args.angles,
+        height=args.height,
+        tweens=args.tweens,
+        change=args.change,
+        heal=args.heal,
+        likeness=args.likeness,
+        look=args.look,
+        flats=tuple(args.flats),
+        wall=args.wall,
+        source=args.source,
+    )
+    brief = _brief(args)
+    _record(args, folder)
+    for method, by_angle in run_painterly(trial, brief, folder, Comfy(Settings())).items():
+        print(f"{method:10} paint drift by angle: {by_angle}")
+    print(f"open {(folder / 'index.html').resolve()}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "check":
@@ -239,7 +300,8 @@ def main(argv: list[str] | None = None) -> int:
             _record(args, folder)
             print(f"wrote {folder.resolve()}")
             return 0
-        return {"animate": _animate, "motion": _motion, "run": _run}[args.command](args, folder)
+        action = {"animate": _animate, "motion": _motion, "painterly": _painterly, "run": _run}
+        return action[args.command](args, folder)
     except (ComfyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

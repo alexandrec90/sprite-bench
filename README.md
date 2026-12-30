@@ -91,6 +91,29 @@ ignores. Move a file across to keep it for good. The joints and their limits are
 `sprite_bench/gestures.py`. There are no fingers and no face, so a thumbs-up or a smile
 cannot be shown.
 
+## Painterly test
+
+```bash
+uv run sprite-bench painterly --subject "..."
+```
+
+Tries one movement at 500 px, in full colour with soft edges, and makes it two ways:
+`carried`, which is what `animate` does, and `repainted`, where SDXL paints every key pose
+again. `index.html` shows both, alone and in a scene with flat pictures in the same style.
+"Paint drift" is how much the colour of one spot on the body changes from frame to frame.
+The result is for judging the look; it does not show on the dashboard. A run that was stopped
+goes on where it was when given the same options and `--out` folder.
+
+| To change | Add |
+| --- | --- |
+| Movement and angles | `--animation walk --angles 0,90` |
+| How far a repainted pose may stray | `--change 0.4` |
+| How strongly the frames in between are painted over, or not at all | `--heal 0.2`, `--heal 0` |
+| How closely both keep to the standing painting | `--likeness 0.9` |
+| The style of everything | `--look "..."` |
+| The flat pictures and their wall | `--flat "..." "..." --wall "..."` |
+| Only the movement, on the same painting | `--source runs/<earlier result>` |
+
 ## Dashboard
 
 <http://127.0.0.1:8020> shows every model in `runs/`, takes a prompt, and runs what you ask

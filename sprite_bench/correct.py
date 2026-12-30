@@ -99,8 +99,12 @@ def fit_by_height(frame: np.ndarray, target: np.ndarray, zoom: float | None = No
 
 
 def align(frame: np.ndarray, target: np.ndarray) -> np.ndarray:
-    """Find the scale and shift that best overlap the figure with the guide silhouette."""
-    solid = frame[..., 3] > 0.5
+    """Scale and shift a figure to where it best overlaps the guide silhouette."""
+    return place(frame, target.shape, *find_fit(frame[..., 3] > 0.5, target))
+
+
+def find_fit(solid: np.ndarray, target: np.ndarray) -> tuple[float, float, float]:
+    """The scale, then the shift down and right, that best overlap two silhouettes."""
     if not solid.any():
         raise ValueError("nothing was left after removing the background")
     step = max(1, target.shape[0] // 160)
@@ -117,7 +121,7 @@ def align(frame: np.ndarray, target: np.ndarray) -> np.ndarray:
         if score[r, c] > best[0]:
             dy, dx = (r - shape.shape[0] + 1) * step, (c - shape.shape[1] + 1) * step
             best = (float(score[r, c]), float(zoom), float(dy), float(dx))
-    return place(frame, target.shape, *best[1:])
+    return best[1:]
 
 
 def project(source: View, paint: np.ndarray, target: View) -> tuple[np.ndarray, np.ndarray]:

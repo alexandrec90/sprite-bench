@@ -220,24 +220,25 @@ Click an animation to see its frames.</p>
     (folder / "index.html").write_text(page, encoding="utf-8")
 
 
-def _standing_height(views: list[View]) -> int:
+def standing_height(views: list[View]) -> int:
     return max(int(np.ptp(np.flatnonzero(v.mask.any(axis=1)))) + 1 for v in views)
 
 
 def read_painting(folder: Path, views: list[View]) -> tuple[list[np.ndarray], list[np.ndarray]]:
     """The creature whole and wounded, as an earlier run painted it."""
+    return read_strip(folder / "whole.png", views), read_strip(folder / "torn.png", views)
+
+
+def read_strip(path: Path, views: list[View]) -> list[np.ndarray]:
+    """One saved painting, cut back into a frame for each view."""
     height, width = views[0].mask.shape
-    found = []
-    for name in ("whole.png", "torn.png"):
-        path = folder / name
-        if not path.is_file():
-            raise ValueError(f"no painting to use again: {path} is missing")
-        with Image.open(path) as image:
-            strip = np.asarray(image.convert("RGBA")) / 255
-        if strip.shape[:2] != (height, width * len(views)):
-            raise ValueError(f"{path} was painted on another body, or by another version")
-        found.append(np.split(strip, len(views), axis=1))
-    return found[0], found[1]
+    if not path.is_file():
+        raise ValueError(f"no painting to use again: {path} is missing")
+    with Image.open(path) as image:
+        strip = np.asarray(image.convert("RGBA")) / 255
+    if strip.shape[:2] != (height, width * len(views)):
+        raise ValueError(f"{path} was painted on another body, or by another version")
+    return np.split(strip, len(views), axis=1)
 
 
 def _paint(
@@ -270,6 +271,6 @@ def run_animate(plan: Plan, brief: Brief, folder: Path, comfy: Comfy | None) -> 
     to_image(np.concatenate(torn, axis=1)).save(folder / "torn.png")
     shapes = key_shapes(TEMPLATES[plan.template], Key())
     skins = make_skin(shapes, views, whole), make_skin(shapes, views, torn)
-    sprites = make_sprites(plan, skins, plan.height / _standing_height(views))
+    sprites = make_sprites(plan, skins, plan.height / standing_height(views))
     export_animations(plan, sprites, folder)
     return sprites
