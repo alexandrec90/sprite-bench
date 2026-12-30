@@ -57,6 +57,16 @@ def test_palette_is_shared_and_bounded():
     assert len(np.unique(pixels, axis=0)) <= 8
 
 
+def test_a_kept_colour_survives_however_rare():
+    frame = np.ones((200, 200, 4))
+    frame[..., :3] = np.random.default_rng(0).uniform(0.2, 0.9, (200, 200, 3))
+    flash = np.array([1.0, 0.72, 0.28])
+    frame[1, 1, :3] = flash
+    (reduced,) = share_palette([frame], 6, keep=flash[None])
+    assert reduced[1, 1, :3] == pytest.approx(flash, abs=0.005)
+    assert len(np.unique(reduced[..., :3].reshape(-1, 3), axis=0)) <= 6
+
+
 def test_palette_of_empty_frames_is_a_no_op():
     empty = [np.zeros((4, 4, 4))]
     assert share_palette(empty, 8) is empty

@@ -103,6 +103,59 @@ ignores. Move a file across to keep it for good. The joints and their limits are
 `sprite_bench/joints.py`. There are no fingers and no face, so a thumbs-up or a smile
 cannot be shown.
 
+## First person
+
+```bash
+uv run sprite-bench hands                                    # bare hands: blows and spells
+uv run sprite-bench hands --holding pistol --subject "..." --weapon "..."
+uv run sprite-bench hands --holding sword --arm-from runs/<earlier result>
+```
+
+Every frame is a whole painting, hand and weapon together, as in Doom: a posed 3D scene is only the
+sketch under it. SDXL first paints one picture in the style, `style.png`, and every frame follows
+its brushwork. A frame starts from the paint of the frames before it, so scars and rivets stay
+where they are. It takes half a minute to two minutes a frame, and a run that was cut off goes on where it stopped; the large paintings are kept in
+`paintings/`.
+
+The sketch comes from one right hand, painted palm and back, and the weapon painted from two or
+three sides. Fingers are jointed, so hands cast spells, grip, and leave a weapon to
+reload it. `sprites/offsets.json` gives each sprite's top-left corner (`x`, `y`) on a `screen`
+of that size, with `ms` and `loop` as above.
+
+| Holding | Movements, besides `raise`, `lower` and `idle` |
+| --- | --- |
+| `none` | `punch`, `jab`, `cast`, `weave` |
+| `sword` | `swing`, `stab` |
+| `club` | `swing` |
+| `pistol`, `shotgun`, `rifle` | `fire`, `reload` |
+
+| To change | Add |
+| --- | --- |
+| How it is painted | `--style "ink and watercolour"`; the default is Frank Frazetta's oils |
+| Whose brushwork to follow | `--style-from runs/<earlier result>/style.png`, or any picture. Use one for the whole game |
+| How far frames stray from the sketch | `--freedom 0.6`; 0 shows the 3D model itself, in seconds |
+| The screen | `--screen 480x270` |
+| The arm, the weapon | `--subject "scaly green arm"`, `--weapon "rusty sword"` |
+| The colour of magic | `--glow 4aa8ff` |
+| Which paintings to use again | `--arm-from FOLDER`, `--weapon-from FOLDER` |
+| Who paints | `--painter flat`, or `import` with `--import-arm` and `--import-weapon` |
+
+To paint by hand or in a chat model, run `--painter flat` first: `arm-guide.png` and
+`weapon-guide.png` are the guides. A movement in words works here too, and is kept for
+those hands:
+
+```bash
+uv run sprite-bench motion --holding none --subject "snaps the right hand's fingers" --save-as snap
+```
+
+A new weapon is an entry in `sprite_bench/weapons.py`: its boxes, rods and balls, and where
+the hands hold it; how it rests on the screen is in `sprite_bench/grasp.py`. Every result has a
+`grip.png`, the hands from all around, to fit the grip by.
+
+The arm is sculpted, from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s CC0
+body, and paint is kept to its outline. `python scripts/make_arm.py --muscle 0.5` makes a slimmer
+one, 1.5 a bulkier one; arms painted before then no longer fit.
+
 ## Painterly test
 
 ```bash
@@ -138,7 +191,8 @@ time, since each would work through the same queue.
 - Each job's output is kept in `logs/jobs/`.
 - **Create > A new movement** takes a movement in words. **Animate this painting again**, on a
   model's page, gives that model more movements without repainting it.
-- Painters that need an image (`-ref`, `import`) are for the command line only.
+- Painters that need an image (`-ref`, `import`) are for the command line only, and so is
+  making first-person hands. Their results are shown.
 - It runs on the PC with the graphics card; other PCs reach it at the same address.
 
 ## ComfyUI

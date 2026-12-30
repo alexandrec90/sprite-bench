@@ -10,7 +10,7 @@ from PIL import Image
 from scipy import ndimage
 from scipy.signal import fftconvolve
 
-from sprite_bench.guides import View, rotation
+from sprite_bench.guides import View
 
 # How far two surfaces may sit apart, in template units, and still be the same point.
 SAME_SURFACE = 0.035
@@ -130,9 +130,9 @@ def project(source: View, paint: np.ndarray, target: View) -> tuple[np.ndarray, 
     Returns colour (H x W x 3) and confidence (H x W): zero where the source camera
     cannot see that point, highest where it faces the point squarely.
     """
-    turn = rotation(source.angle)
+    turn = source.turn
     points = target.position[target.mask] @ turn.T
-    normals = target.normal[target.mask] @ rotation(target.angle) @ turn.T
+    normals = target.normal[target.mask] @ target.turn @ turn.T
     x, y = source.camera.to_pixels(points)
     spot = np.stack([y, x])
     flat = np.concatenate([paint[..., :3] * paint[..., 3:], paint[..., 3:]], axis=-1)

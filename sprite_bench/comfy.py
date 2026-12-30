@@ -59,8 +59,10 @@ class PaintJob:
     control_end: float = 0.6
     reference: str | None = None
     reference_weight: float = 0.7
+    style_only: bool = False  # take the reference's colours and brushwork, not what it shows
     init: str | None = None
     mask: str | None = None
+    graded: bool = False  # greys in the mask take that share of `denoise`
     denoise: float = 1.0
     checkpoint: str = CHECKPOINT
 
@@ -108,12 +110,14 @@ def build_workflow(job: PaintJob) -> dict[str, dict]:
             image=["reference", 0],
             clip_vision=["ip_vision", 0],
             weight=job.reference_weight,
-            weight_type="linear",
+            weight_type="style transfer" if job.style_only else "linear",
             combine_embeds="concat",
             start_at=0.0,
             end_at=1.0,
             embeds_scaling="V only",
         )
+    if job.graded:
+        model = add("graded", "DifferentialDiffusion", model=[model, 0])
     width, height = job.size
     if job.init:
         add("init", "LoadImage", image=job.init)
