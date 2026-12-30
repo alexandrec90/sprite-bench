@@ -75,7 +75,9 @@ def _span(center: np.ndarray, half: np.ndarray, eye: bool) -> tuple[np.ndarray, 
         return center[:2] - half[:2], center[:2] + half[:2]
     if center[2] - half[2] > -NEAR:
         return None
-    corners = center + half * np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+    corners = center + half * np.array(
+        [[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    )
     flat = corners[:, :2] / np.maximum(-corners[:, 2:], NEAR)
     return flat.min(axis=0), flat.max(axis=0)
 

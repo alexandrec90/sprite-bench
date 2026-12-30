@@ -150,9 +150,7 @@ def draw_scene(
     return add_light(surfaces, view, scene, glow, seed)[0]
 
 
-def draw_surfaces(
-    scene: Scene, camera: Camera, skins: list[Painted]
-) -> tuple[View, np.ndarray]:
+def draw_surfaces(scene: Scene, camera: Camera, skins: list[Painted]) -> tuple[View, np.ndarray]:
     """The arms and the weapon by daylight, without what glows."""
     view, is_arm, rest = see(scene, camera)
     frame = _clothe(view, is_arm, rest, scene, skins)

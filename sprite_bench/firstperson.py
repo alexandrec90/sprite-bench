@@ -228,7 +228,9 @@ def paint_all(plan: HandsPlan, brief: Brief, folder: Path, comfy: Comfy | None) 
                 raw, traced = _painted(plan.painter, views, words, ready)
                 to_image(np.concatenate(raw, axis=1)).save(folder / f"{name}-raw.png")
                 if name == "arm":
-                    frames = [fit_paint(f, v, ARM_RIM, traced) for f, v in zip(raw, views, strict=True)]
+                    frames = [
+                        fit_paint(f, v, ARM_RIM, traced) for f, v in zip(raw, views, strict=True)
+                    ]
                     frames = even_light(frames, views)
                 else:
                     # A weapon has parts thinner than two rims.

@@ -16,7 +16,11 @@ def shape(kind, center=(0, 0, 0), radii=(0.5, 0.5, 0.5), axes=None):
 
 @pytest.mark.parametrize(
     ("hit", "aside", "misses"),
-    [(hit_ball, (0.6, 0.0), (0.8, 0.8)), (hit_box, (0.9, 0.9), (1.1, 0)), (hit_rod, (0.6, 0.95), (1.1, 0))],
+    [
+        (hit_ball, (0.6, 0.0), (0.8, 0.8)),
+        (hit_box, (0.9, 0.9), (1.1, 0)),
+        (hit_rod, (0.6, 0.95), (1.1, 0)),
+    ],
 )
 def test_rays_meet_the_near_surface_or_nothing(hit, aside, misses):
     q = np.array([[*aside, 0.0], [*misses, 0.0]])

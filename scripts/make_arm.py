@@ -100,9 +100,7 @@ def smooth(values, quads, sharp: int):
     moved[whole, :sharp] = round_off[whole, :sharp]
     corner, middle = quads, count + len(edges) + np.arange(len(quads))
     half = count + which.reshape(-1, 4)
-    split = [
-        np.stack([corner[:, k], half[:, k], middle, half[:, k - 1]], axis=1) for k in range(4)
-    ]
+    split = [np.stack([corner[:, k], half[:, k], middle, half[:, k - 1]], axis=1) for k in range(4)]
     return np.concatenate([moved, halves, middles]), np.concatenate(split)
 
 
